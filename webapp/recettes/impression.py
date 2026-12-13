@@ -12,8 +12,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageEnhance
 
 import tickets
-from tickets import (txt, INIT, CP858, ALIGN_C, ALIGN_L, BOLD_ON, BOLD_OFF,
-                     DOUBLE, NORMAL, INVERSE_ON, INVERSE_OFF, FEED_CUT, COLS, WIDTH)
+from tickets import (txt, INIT, ALIGN_C, ALIGN_L, BOLD_ON, BOLD_OFF,
+                     DOUBLE, NORMAL, INVERSE_ON, INVERSE_OFF)
 from . import db
 from .quantites import echelle
 
@@ -63,7 +63,7 @@ def _photo_tramee(r: dict, hauteur_max: int = 340) -> Image.Image | None:
     if not p.exists():
         return None
     img = Image.open(p).convert("L")
-    img = ImageOps.fit(img, (WIDTH, min(hauteur_max, round(WIDTH * img.height / img.width))),
+    img = ImageOps.fit(img, (tickets.WIDTH, min(hauteur_max, round(tickets.WIDTH * img.height / img.width))),
                        Image.LANCZOS)
     img = ImageOps.autocontrast(img, cutoff=1)
     img = ImageEnhance.Brightness(img).enhance(1.12)   # le papier thermique fonce
@@ -138,31 +138,31 @@ def _qr_image(data: str, taille: int = 220) -> Image.Image:
 
 
 def _centrer(img: Image.Image) -> Image.Image:
-    c = Image.new("L", (WIDTH, img.height), 255)
-    c.paste(img, ((WIDTH - img.width) // 2, 0))
+    c = Image.new("L", (tickets.WIDTH, img.height), 255)
+    c.paste(img, ((tickets.WIDTH - img.width) // 2, 0))
     return c
 
 
 def escpos(blocs: list[Bloc]) -> bytes:
-    doc = bytearray(INIT + CP858)
+    doc = bytearray(INIT + tickets.CP858)
     for bl in blocs:
         if bl.type == "image":
             doc += tickets._raster(_centrer(bl.image))
         elif bl.type == "qr":
             doc += tickets._raster(_centrer(_qr_image(bl.texte))) + b"\n"
         elif bl.type == "ligne":
-            doc += ALIGN_L + txt("-" * COLS) + b"\n"
+            doc += ALIGN_L + txt("-" * tickets.COLS) + b"\n"
         elif bl.type == "vide":
             doc += b"\n"
         else:
-            cols = COLS // 2 if bl.double else COLS
+            cols = tickets.COLS // 2 if bl.double else tickets.COLS
             doc += (ALIGN_C if bl.centre else ALIGN_L) + (DOUBLE if bl.double else NORMAL)
             doc += (BOLD_ON if bl.gras else b"") + (INVERSE_ON if bl.inverse else b"")
             ind = "   " if bl.texte[:4] in ("[ ] ",) else ""
             for l in textwrap.wrap(bl.texte, cols, subsequent_indent=ind) or [""]:
                 doc += txt(l) + b"\n"
             doc += BOLD_OFF + INVERSE_OFF + NORMAL + ALIGN_L
-    doc += FEED_CUT
+    doc += tickets.FEED_CUT
     return bytes(doc)
 
 
@@ -190,18 +190,18 @@ def apercu_png(blocs: list[Bloc]) -> bytes:
             q = _qr_image(bl.texte)
             lignes.append((q.height + h_txt, ("img", _centrer(q))))
         elif bl.type == "ligne":
-            lignes.append((h_txt, ("txt", "-" * COLS, False, False, False, False)))
+            lignes.append((h_txt, ("txt", "-" * tickets.COLS, False, False, False, False)))
         elif bl.type == "vide":
             lignes.append((h_txt, None))
         else:
-            cols = COLS // 2 if bl.double else COLS
+            cols = tickets.COLS // 2 if bl.double else tickets.COLS
             ind = "   " if bl.texte.startswith("[ ] ") else ""
             for l in textwrap.wrap(bl.texte, cols, subsequent_indent=ind) or [""]:
                 lignes.append((h_txt * (2 if bl.double else 1),
                                ("txt", l, bl.gras, bl.double, bl.centre, bl.inverse)))
     marge = 24
     H = sum(h for h, _ in lignes) + marge * 2
-    img = Image.new("L", (WIDTH, H), 255)
+    img = Image.new("L", (tickets.WIDTH, H), 255)
     d = ImageDraw.Draw(img)
     y = marge
     for h, op in lignes:
@@ -211,7 +211,7 @@ def apercu_png(blocs: list[Bloc]) -> bytes:
             _, l, gras, double, centre, inverse = op
             f = _police(gras, double)
             larg = d.textlength(l, font=f)
-            x = (WIDTH - larg) / 2 if centre else 0
+            x = (tickets.WIDTH - larg) / 2 if centre else 0
             if inverse:
                 d.rectangle((x, y, x + larg, y + h - 1), fill=0)
             d.text((x, y), l, font=f, fill=255 if inverse else 0)
@@ -221,7 +221,14 @@ def apercu_png(blocs: list[Bloc]) -> bytes:
     return buf.getvalue()
 
 
+def format_courant() -> None:
+    """Applique le format de l'imprimante à tickets (aperçu fidèle)."""
+    import imprimantes
+    tickets.configurer(imprimantes.par_role("ticket"))
+
+
 def imprimer(r: dict, o: Options) -> None:
-    tickets.envoyer_serie(escpos(mise_en_page(r, o)))
+    tickets.imprimante()
+    tickets.envoyer(escpos(mise_en_page(r, o)), r.get("titre", "Recette"))
     if r.get("id"):
         db.marquer_imprimee(r["id"])

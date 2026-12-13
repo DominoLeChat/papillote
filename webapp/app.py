@@ -8,7 +8,7 @@ from pathlib import Path
 from flask import Flask, request, render_template, jsonify, send_from_directory
 from PIL import Image, ImageOps
 import threading, queue as qmod
-import dither, tickets
+import dither, tickets, imprimantes
 from plugins import charger_plugins
 import recettes
 
@@ -16,68 +16,56 @@ app = Flask(__name__)
 app.json.ensure_ascii = False
 PLUGINS = charger_plugins()
 recettes.init(app)
+tickets.configurer(imprimantes.par_role("ticket"))
+if os.environ.get("PAPILLOTE_CUPS", "1") == "1":
+    threading.Thread(target=imprimantes.appliquer_cups, daemon=True).start()
 
 DATA = Path(os.environ.get("DATA_DIR", "/data"))
 GALERIE = DATA / "galerie"
 GALERIE.mkdir(parents=True, exist_ok=True)
 
-ZEBRA = {"queue": "zebra", "width": 800, "height": 1200}
-EPSON = {"width": 512}
-Z_SPEED   = int(os.environ.get("ZEBRA_SPEED", "1"))
-Z_DENSITY = int(os.environ.get("ZEBRA_DENSITY", "10"))
-
 # ============================================================ IMPRESSION
-def png_to_epl2(img: Image.Image) -> bytes:
-    if img.size != (ZEBRA["width"], ZEBRA["height"]):
-        raise ValueError(f"Zebra attend 800x1200, reçu {img.width}x{img.height}")
-    data = img.convert("1").tobytes()
-    head = (f"\r\nN\r\nq{ZEBRA['width']}\r\nQ{ZEBRA['height']},24\r\n"
-            f"S{Z_SPEED}\r\nD{Z_DENSITY}\r\n").encode()
-    gw = f"GW0,0,{ZEBRA['width']//8},{ZEBRA['height']},".encode()
-    return head + gw + data + b"\r\nP1\r\n"
+def cible_image(img: Image.Image, force: str = "auto") -> dict:
+    """Imprimante pour une image : choix explicite, sinon format le plus proche."""
+    if force and force != "auto":
+        p = imprimantes.obtenir(force) or imprimantes.par_role(
+            {"zebra": "etiquette", "epson": "ticket"}.get(force, force))
+        if p:
+            return p
+    imps = imprimantes.liste()
+    if not imps:
+        raise ValueError("Aucune imprimante : ajoutez-en une dans ⚙️ Réglages")
+    def ecart(p):
+        w, h = imprimantes.dimensions(p)
+        if p["role"] == "ticket":
+            return 0 if img.width == w else abs(img.width - w) + 10_000
+        return min(abs(img.width - w) + abs(img.height - h), abs(img.width - h) + abs(img.height - w))
+    return min(imps, key=ecart)
 
-def png_to_escpos(img: Image.Image) -> bytes:
-    if img.width != EPSON["width"]:
-        raise ValueError(f"Epson attend 512 px de large, reçu {img.width}")
-    return (tickets.INIT + tickets._raster(img.convert("L")) + tickets.FEED_CUT)
 
-def rotation_auto(img: Image.Image, cible: str) -> Image.Image:
-    """Rotation 90° sans perte (transposition pure) si format paysage."""
-    if cible == "zebra" and (img.width, img.height) == (1200, 800):
+def rotation_auto(img: Image.Image, p: dict) -> Image.Image:
+    """Rotation 90° sans perte si l'image est en paysage et le support en portrait."""
+    w, h = imprimantes.dimensions(p)
+    if p["role"] == "etiquette" and img.width > img.height and w < h:
         return img.transpose(Image.Transpose.ROTATE_270)
-    if cible == "epson" and img.width != 512 and img.height == 512:
+    if p["role"] == "ticket" and img.width > w and img.height <= w:
         return img.transpose(Image.Transpose.ROTATE_270)
     return img
 
-def choisir_imprimante(img: Image.Image) -> str:
-    dims = (img.width, img.height)
-    if dims in [(800, 1200), (1200, 800)]: return "zebra"
-    if 512 in dims: return "epson"
-    dpi = (img.info.get("dpi") or (0, 0))[0]
-    if abs(dpi - 203) <= 5: return "zebra"
-    if abs(dpi - 180) <= 5: return "epson"
-    raise ValueError(f"Routage impossible : {img.width}x{img.height}px / {dpi}dpi")
-
-def envoyer_zebra(data: bytes, titre: str) -> str:
-    r = subprocess.run(["lp", "-d", "zebra", "-t", titre, "-o", "raw"],
-                       input=data, capture_output=True, timeout=120)
-    if r.returncode != 0:
-        raise RuntimeError(r.stderr.decode(errors="replace").strip())
-    m = re.search(r"request id is (\S+)", r.stdout.decode())
-    return m.group(1) if m else "job envoyé"
 
 def imprimer_png(img: Image.Image, nom: str, force: str = "auto") -> dict:
-    cible = force if force in ("zebra", "epson") else choisir_imprimante(img)
-    img = rotation_auto(img, cible)
-    if cible == "zebra":
-        job = envoyer_zebra(png_to_epl2(img), nom)
-    else:
-        tickets.envoyer_serie(png_to_escpos(img))
-        job = "envoyé en direct (série)"
-    return {"printer": cible, "job": job}
+    p = cible_image(img, force)
+    job = imprimantes.imprimer_image(p, rotation_auto(img, p), nom)
+    return {"printer": p["id"], "job": job}
 
 # ============================================================ GALERIE
 def _meta_path(iid): return GALERIE / f"{iid}.json"
+
+def _meta_printer(iid) -> str:
+    try:
+        return json.loads(_meta_path(iid).read_text()).get("printer", "auto")
+    except Exception:
+        return "auto"
 
 def creer_item(nom, original: bytes, ext, dithered: Image.Image, params) -> dict:
     iid = f"{int(time.time())}_{uuid.uuid4().hex[:6]}"
@@ -101,8 +89,11 @@ def api_dither():
     ext = Path(f.filename).suffix.lower()
     if ext not in (".jpg", ".jpeg", ".png", ".webp"):
         return jsonify(ok=False, error="Formats : JPG, PNG, WebP"), 415
-    printer = request.form.get("printer", "zebra")
-    p = dither.DitherParams.depuis_form(request.form, dither.PROFILS[printer])
+    printer = request.form.get("printer", "")
+    try:
+        p = dither.DitherParams.depuis_form(request.form, dither.profil(printer))
+    except ValueError as exc:
+        return jsonify(ok=False, error=str(exc)), 400
     jid = uuid.uuid4().hex[:10]
     JOBS[jid] = {"status": "queued", "stage": "En file d'attente",
                  "progress": 0.0, "name": f.filename}
@@ -125,7 +116,7 @@ def api_print_batch():
     for iid in ids:
         try:
             img = Image.open(GALERIE / f"{iid}_dith.png"); img.load()
-            r = imprimer_png(img, iid)
+            r = imprimer_png(img, iid, _meta_printer(iid))
             resultats.append({"id": iid, "ok": True, **r})
         except Exception as exc:
             resultats.append({"id": iid, "ok": False, "error": str(exc)})
@@ -144,7 +135,7 @@ def servir(fichier):
 def api_print_item(iid):
     try:
         img = Image.open(GALERIE / f"{iid}_dith.png"); img.load()
-        return jsonify(ok=True, **imprimer_png(img, iid))
+        return jsonify(ok=True, **imprimer_png(img, iid, _meta_printer(iid)))
     except Exception as exc:
         return jsonify(ok=False, error=str(exc)), 422
 
@@ -173,18 +164,69 @@ def api_print_direct():
 # --- Plugins de tickets -------------------------------------------------------
 @app.route("/api/plugins")
 def api_plugins():
-    return jsonify(plugins=[p["meta"] for p in PLUGINS.values()])
+    conf = imprimantes.charger()
+    metas = []
+    for p in PLUGINS.values():
+        m = json.loads(json.dumps(p["meta"]))
+        for pa in m.get("params", []):
+            if m["id"] == "meteo" and pa["id"] == "ville":
+                pa["default"] = conf.get("meteo_ville") or pa.get("default", "")
+        metas.append(m)
+    return jsonify(plugins=metas)
 
 @app.route("/api/plugins/<pid>/print", methods=["POST"])
 def api_plugin_print(pid):
     if pid not in PLUGINS:
         return jsonify(ok=False, error=f"Plugin inconnu : {pid}"), 404
     try:
+        tickets.imprimante()                    # format du rouleau avant le rendu
         flux = PLUGINS[pid]["build"](request.get_json(silent=True) or {})
-        tickets.envoyer_serie(flux)
+        tickets.envoyer(flux, PLUGINS[pid]["meta"]["name"])
         return jsonify(ok=True)
     except Exception as exc:
         return jsonify(ok=False, error=str(exc)), 500
+
+# --- Réglages : imprimantes, AirPrint, préférences ---------------------------
+@app.get("/api/reglages")
+def api_reglages():
+    c = imprimantes.charger()
+    for p in c["imprimantes"]:
+        p["resume"] = imprimantes.resume(p)
+        p["dimensions"] = imprimantes.dimensions(p)
+    return jsonify(ok=True, config=c, modeles=imprimantes.MODELES,
+                   langages=imprimantes.LANGAGES, codepages=list(imprimantes.CODEPAGES))
+
+@app.post("/api/reglages")
+def api_reglages_enregistrer():
+    d = request.get_json(force=True) or {}
+    c = imprimantes.charger()
+    for k in ("imprimantes", "ticket", "etiquette", "meteo_ville", "wifi_ssid",
+              "marmiton_sync_heures", "airprint"):
+        if k in d:
+            c[k] = d[k]
+    c = imprimantes.enregistrer(c)
+    tickets.configurer(imprimantes.par_role("ticket"))
+    msgs = imprimantes.appliquer_cups()
+    return jsonify(ok=True, config=c, messages=msgs)
+
+@app.get("/api/reglages/detecter")
+def api_detecter():
+    return jsonify(ok=True, trouvees=imprimantes.detecter())
+
+@app.get("/api/reglages/pilotes")
+def api_pilotes():
+    return jsonify(ok=True, pilotes=imprimantes.pilotes(request.args.get("q", "")))
+
+@app.post("/api/reglages/test/<pid>")
+def api_test(pid):
+    p = imprimantes.obtenir(pid)
+    if not p:
+        return jsonify(ok=False, error="Imprimante inconnue"), 404
+    try:
+        return jsonify(ok=True, job=imprimantes.page_test(p))
+    except Exception as exc:
+        return jsonify(ok=False, error=str(exc)), 500
+
 # --- Recherche de villes (autocomplete, geocoding Open-Meteo) ----------------
 @app.route("/api/geo")
 def api_geo():

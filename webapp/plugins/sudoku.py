@@ -84,11 +84,11 @@ def build(params: dict) -> bytes:
     niveau = params.get("niveau", "moyen")
     solution = _complete()
     grille = _creuser(solution, TROUS.get(niveau, 46))
-    doc = bytearray(INIT + CP858 + ALIGN_C)
+    doc = bytearray(INIT + tickets.CP858 + ALIGN_C)
     doc += BOLD_ON + DOUBLE + txt("SUDOKU") + b"\n" + NORMAL + BOLD_OFF
     doc += txt(f"Niveau : {niveau}") + b"\n\n"
     doc += tickets._raster(tickets._centrer_512(_dessiner(grille))) + b"\n"
     doc += txt("Solution (tête en bas) :") + b"\n"
     mini = _dessiner(solution, cell=20).transpose(Image.Transpose.ROTATE_180)
-    doc += tickets._raster(tickets._centrer_512(mini)) + FEED_CUT
+    doc += tickets._raster(tickets._centrer_512(mini)) + tickets.FEED_CUT
     return bytes(doc)

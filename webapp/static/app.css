@@ -191,3 +191,24 @@ code.bloc { display: block; background: var(--fond); padding: .6rem .8rem; borde
   .geo-liste div:hover { background: #ff8a3d33; }
 
 .panneau { display: none; } .panneau.actif { display: block; }
+
+/* ═══════════ Réglages ═══════════ */
+nav.onglets > button.engrenage { flex: 0 0 auto; padding: .8rem 1.1rem; }
+@media (max-width: 640px) { nav.onglets > button.engrenage span { display: none; } }
+.bandeau { background: #ff8a3d22; border: 1px solid #ff8a3d66; border-radius: 12px; padding: .7rem 1rem;
+  margin-bottom: 1rem; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.bandeau[hidden] { display: none; }
+.titre-section { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .6rem; }
+.titre-section h2, #preferences h2 { margin: 0; font-size: 1.15rem; }
+.imp { display: flex; align-items: center; gap: 1rem; padding: .9rem; border-radius: 12px; background: var(--carte2);
+  margin-top: .7rem; flex-wrap: wrap; }
+.imp.cliquable { cursor: pointer; } .imp.cliquable:hover { outline: 1px solid var(--accent); }
+.imp .ic { font-size: 1.8rem; } .imp .desc { flex: 1; min-width: 220px; line-height: 1.5; }
+.imp .desc small { color: var(--doux); } .imp .uri { font-family: ui-monospace, monospace; font-size: .75rem; word-break: break-all; }
+.imp .tag { margin-left: .4rem; font-size: .72rem; background: var(--accent); color: #1b1006; }
+.imp .actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+label.coche { display: flex !important; gap: .5rem; align-items: center; color: var(--texte) !important; margin-top: 1rem !important; }
+label.coche input { width: auto; accent-color: var(--accent); }
+.form code { background: var(--fond); padding: .1rem .35rem; border-radius: 4px; font-size: .8rem; }
+[hidden] { display: none !important; }
+.imp .btn.sec { background: var(--carte); }

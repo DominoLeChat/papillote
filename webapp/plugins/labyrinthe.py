@@ -73,8 +73,8 @@ def build(params: dict) -> bytes:
     niveau = params.get("niveau", "moyen")
     cols, rows = TAILLES.get(niveau, TAILLES["moyen"])
     wh, wv = _generer(cols, rows)
-    cell = (512 - 8) // cols
-    doc = bytearray(INIT + CP858 + ALIGN_C)
+    cell = (tickets.WIDTH - 8) // cols
+    doc = bytearray(INIT + tickets.CP858 + ALIGN_C)
     doc += BOLD_ON + DOUBLE + txt("LABYRINTHE") + b"\n" + NORMAL + BOLD_OFF
     doc += txt(f"Niveau : {niveau} - de la fleche du haut a celle du bas") + b"\n\n"
     doc += tickets._raster(tickets._centrer_512(
@@ -83,5 +83,5 @@ def build(params: dict) -> bytes:
     mini = _dessiner(wh, wv, cols, rows, max(6, 220 // cols),
                      _resoudre(wh, wv, cols, rows))
     doc += tickets._raster(tickets._centrer_512(
-        mini.transpose(Image.Transpose.ROTATE_180))) + FEED_CUT
+        mini.transpose(Image.Transpose.ROTATE_180))) + tickets.FEED_CUT
     return bytes(doc)

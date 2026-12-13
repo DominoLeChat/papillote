@@ -87,24 +87,31 @@ async function toutImprimer(btn) {
 
 /* ═══════════ GALERIE ═══════════ */
 let filtreCourant = 'all', itemsGalerie = [];
-document.querySelectorAll('.soustabs button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('.soustabs button').forEach(x => x.classList.remove('actif'));
-  b.classList.add('actif'); filtreCourant = b.dataset.f; rendreGalerie();
-});
+function brancherFiltresGalerie() {
+  const imps = (CONFIG?.imprimantes || []);
+  const presents = new Set(itemsGalerie.map(i => i.printer));
+  $('#filtresGalerie').innerHTML = `<button data-f="all">Toutes</button>` +
+    [...presents].map(id => `<button data-f="${esc(id)}">${esc(imps.find(p => p.id === id)?.nom || id)}</button>`).join('');
+  document.querySelectorAll('#filtresGalerie button').forEach(b => {
+    b.classList.toggle('actif', b.dataset.f === filtreCourant);
+    b.onclick = () => { filtreCourant = b.dataset.f; brancherFiltresGalerie(); rendreGalerie(); };
+  });
+}
 
 async function chargerGalerie() {
   itemsGalerie = (await (await fetch('/api/gallery')).json()).items;
-  rendreGalerie();
+  brancherFiltresGalerie(); rendreGalerie();
 }
 function rendreGalerie() {
   const items = itemsGalerie.filter(i => filtreCourant === 'all' || i.printer === filtreCourant);
+  const nomImp = id => (CONFIG?.imprimantes || []).find(p => p.id === id)?.nom || id;
   $('#grille').innerHTML = items.map(i => `
     <div class="vignette" id="v_${i.id}">
       <input type="checkbox" value="${i.id}" onchange="majSelection()">
       <img src="/gallery/${i.id}_dith.png" loading="lazy"
            onclick="this.src = this.src.includes('_dith') ? '/gallery/${i.id}_orig${i.ext}' : '/gallery/${i.id}_dith.png'"
            title="Cliquer : original / tramé">
-      <div class="infos">${i.name}<br>${i.date} — ${i.printer} ${i.w}×${i.h}</div>
+      <div class="infos">${esc(i.name)}<br>${i.date} — ${esc(nomImp(i.printer))} ${i.w}×${i.h}</div>
       <div class="actions">
         <button onclick="imprimerItem('${i.id}', this)">🖨</button>
         <button onclick="location.href='/gallery/${i.id}_dith.png'">⬇️</button>

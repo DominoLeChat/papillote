@@ -12,13 +12,11 @@ import serial
 import qrcode
 from PIL import Image, ImageOps
 
-# --- Configuration matérielle (via variables d'environnement) ---------------
-PORT  = os.environ.get("SERIAL_PORT", "/dev/ttyUSB0")
-BAUD  = int(os.environ.get("SERIAL_BAUD", "9600"))
-FLOW  = os.environ.get("SERIAL_FLOW", "dsrdtr")     # dsrdtr | xonxoff
-WIDTH = 512                                          # px imprimables TM-T88II
+# --- Format du rouleau : mis à jour par configurer() depuis les Réglages -----
+WIDTH = 512                                          # points imprimables
 COLS  = 42                                           # colonnes en Font A (12x24)
-LOCK  = "/tmp/epson.lock"
+ENC   = "cp858"                                      # encodage du texte
+LOCK  = "/tmp/papillote-serie.lock"
 CHUNK = 1024   # < buffer 4 Ko de la TM-T88II
 # --- Commandes ESC/POS -------------------------------------------------------
 INIT      = b"\x1b@"          # réinitialisation
@@ -31,13 +29,43 @@ NORMAL    = b"\x1d!\x00"
 INVERSE_ON, INVERSE_OFF = b"\x1dB\x01", b"\x1dB\x00"
 FEED_CUT  = b"\x1bd\x05\x1dVB\x00"   # avance 5 lignes + coupe partielle
 
-def envoyer_serie(data: bytes) -> None:
+
+def configurer(p: dict | None) -> dict | None:
+    """Adapte largeur, colonnes, page de codes et coupe à l'imprimante à tickets."""
+    global WIDTH, COLS, ENC, CP858, FEED_CUT
+    if not p:
+        return None
+    import imprimantes
+    WIDTH = p["largeur_px"]
+    COLS = WIDTH // 12
+    ENC, n = imprimantes.CODEPAGES.get(p.get("codepage", "cp858"), ("cp858", 19))
+    CP858 = b"\x1bt" + bytes([n])
+    FEED_CUT = imprimantes.coupe(p)
+    return p
+
+
+def imprimante() -> dict:
+    """Imprimante à tickets des Réglages, avec le format appliqué."""
+    import imprimantes
+    p = imprimantes.par_role("ticket")
+    if not p:
+        raise RuntimeError("Aucune imprimante à tickets : ajoutez-en une dans ⚙️ Réglages")
+    return configurer(p)
+
+
+def envoyer(data: bytes, titre: str = "Papillote") -> str:
+    """Envoie un flux ESC/POS à l'imprimante à tickets configurée."""
+    import imprimantes
+    return imprimantes.envoyer(imprimante(), data, titre)
+
+
+def envoyer_serie(data: bytes, port: str = "/dev/ttyUSB0", baud: int = 19200) -> None:
     """Envoi série robuste : verrou inter-requêtes, blocs de 1 Ko,
     vrai handshake DTR/DSR par polling (pyserial ne le fait pas seul sur
     Linux). Repli en pacing temporel si le DSR n'est pas câblé (CH340)."""
     with open(LOCK, "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        ser = serial.Serial(PORT, BAUD, bytesize=8, parity="N", stopbits=1,
+        ser = serial.Serial(port, baud, bytesize=8, parity="N", stopbits=1,
                             dsrdtr=False, xonxoff=False, rtscts=False,
                             write_timeout=30)
         try:
@@ -67,7 +95,7 @@ _TRANS = str.maketrans({
 
 def txt(s: str) -> bytes:
     """Encode en CP858 après translittération des caractères typographiques."""
-    return str(s).translate(_TRANS).encode("cp858", errors="replace")
+    return str(s).translate(_TRANS).encode(ENC, errors="replace")
 
 # --- Raster : PIL -> GS v 0 (bit 1 = noir), par bandes de 256 lignes ---------
 def _raster(img: Image.Image) -> bytes:
@@ -82,6 +110,8 @@ def _raster(img: Image.Image) -> bytes:
 
 def _centrer_512(img: Image.Image) -> Image.Image:
     """Pose l'image sur un canevas blanc de 512 px de large (multiple de 8)."""
+    if img.width > WIDTH:
+        img = img.resize((WIDTH, round(img.height * WIDTH / img.width)), Image.LANCZOS)
     canevas = Image.new("L", (WIDTH, img.height), 255)
     canevas.paste(img.convert("L"), ((WIDTH - img.width) // 2, 0))
     return canevas
@@ -104,7 +134,13 @@ def _charger_logo(nom: str, largeur: int = 360) -> bytes | None:
     img = img.point(lambda v: 0 if v < 128 else 255)
     return _raster(_centrer_512(img))
 
-LOGOS = {n: _charger_logo(n) for n in ("ha", "wifi")}
+_LOGOS: dict = {}
+
+def _logo(nom: str) -> bytes | None:
+    """Logo binarisé, mis en cache pour la largeur de rouleau courante."""
+    if (nom, WIDTH) not in _LOGOS:
+        _LOGOS[(nom, WIDTH)] = _charger_logo(nom, largeur=min(360, WIDTH - 24))
+    return _LOGOS[(nom, WIDTH)]
 
 # --- QR code (la TM-T88II n'a PAS de QR natif -> rendu Python en raster) ----
 def _qr(data: str) -> bytes:
@@ -128,8 +164,8 @@ def _echapper_wifi(s: str) -> str:
 # =============================================================================
 TPL_DIR = Path(os.environ.get("TPL_DIR", Path(__file__).parent / "tpl"))
 
-_SIZES = {"normal": (NORMAL, COLS), "double": (DOUBLE, COLS // 2),
-          "big": (BIG, COLS // 3)}
+def _sizes() -> dict:
+    return {"normal": (NORMAL, COLS), "double": (DOUBLE, COLS // 2), "big": (BIG, COLS // 3)}
 
 class _Vars(dict):
     """Substitution tolérante : une variable inconnue devient ''."""
@@ -179,11 +215,11 @@ def render_ticket(nom_tpl: str, variables: dict) -> bytes:
 
         if   directive == "text":    doc += _text_ligne(arg, cols)
         elif directive == "logo":
-            doc += (LOGOS.get(arg) or b"") + b"\n" if LOGOS.get(arg) else \
+            doc += (_logo(arg) or b"") + b"\n" if _logo(arg) else \
                    INVERSE_ON + txt(f"  {arg.upper()}  ") + b"\n" + INVERSE_OFF
         elif directive == "qr":      doc += _qr(arg) + b"\n"
         elif directive == "align":   doc += ALIGN_C if arg == "center" else ALIGN_L
-        elif directive == "size":    code, cols = _SIZES.get(arg, _SIZES["normal"]); doc += code
+        elif directive == "size":    code, cols = _sizes().get(arg, _sizes()["normal"]); doc += code
         elif directive == "bold":    doc += BOLD_ON if arg == "on" else BOLD_OFF
         elif directive == "inverse": doc += INVERSE_ON if arg == "on" else INVERSE_OFF
         elif directive == "line":    doc += txt("-" * cols) + b"\n"
@@ -197,11 +233,14 @@ def render_ticket(nom_tpl: str, variables: dict) -> bytes:
 # API PUBLIQUE (signatures inchangées pour app.py)
 # =============================================================================
 def ticket_log(titre: str, texte: str) -> None:
-    envoyer_serie(render_ticket("log", {"title": titre, "text": texte}))
+    imprimante()
+    envoyer(render_ticket("log", {"title": titre, "text": texte}))
 
 def ticket_wifi(ssid: str = "", voucher: str = "", password: str = "",
                 validite: str = "", note: str = "") -> None:
-    ssid = ssid or os.environ.get("WIFI_SSID", "Domino-Invité")
-    envoyer_serie(render_ticket("wifi", {
+    import imprimantes
+    imprimante()
+    ssid = ssid or imprimantes.charger().get("wifi_ssid", "")
+    envoyer(render_ticket("wifi", {
         "ssid": ssid, "voucher": voucher, "password": password,
         "validite": validite, "note": note}))

@@ -15,7 +15,7 @@ from plugins._commun import http_json
 PLUGIN = {"id": "meteo", "name": "Météo", "icon": "🌤",
           "desc": "Source Météo-France : aujourd'hui heure/heure + 7 jours",
           "params": [{"id": "ville", "label": "Ville", "type": "text",
-                      "default": os.environ.get("METEO_VILLE", "Paris")}]}
+                      "default": "Paris"}]}
 
 JOURS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
 BOUSSOLE = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"]
@@ -89,7 +89,7 @@ def build(params: dict) -> bytes:
     # --- Heure locale Française ---
     now_fr = datetime.datetime.now(ZoneInfo("Europe/Paris"))
     
-    doc = bytearray(INIT + CP858 + ALIGN_C)
+    doc = bytearray(INIT + tickets.CP858 + ALIGN_C)
     doc += BOLD_ON + DOUBLE + txt(f"METEO {nom.upper()}") + b"\n" + NORMAL + BOLD_OFF
     doc += txt(now_fr.strftime("%A %d %B %H:%M").capitalize()) + b"\n"
     doc += tickets._raster(tickets._centrer_512(_icone(genre))) + b"\n"
@@ -103,7 +103,7 @@ def build(params: dict) -> bytes:
     doc += txt(f"Lever {sr}   Coucher {ss}") + b"\n"
 
     # --- Aujourd'hui, heure par heure (toutes les 2 h jusqu'à minuit) --------
-    doc += ALIGN_L + txt("-" * COLS) + b"\n"
+    doc += ALIGN_L + txt("-" * tickets.COLS) + b"\n"
     doc += BOLD_ON + txt("AUJOURD'HUI (Météo-France AROME)") + BOLD_OFF + b"\n"
     hh = mf["hourly"]
     h_now = now_fr.hour
@@ -115,7 +115,7 @@ def build(params: dict) -> bytes:
                    f"{round(hh['wind_speed_10m'][i]):>3}km/h") + b"\n"
 
     # --- Semaine --------------------------------------------------------------
-    doc += txt("-" * COLS) + b"\n"
+    doc += txt("-" * tickets.COLS) + b"\n"
     doc += BOLD_ON + txt("7 PROCHAINS JOURS") + BOLD_OFF + b"\n"
     d7 = sem["daily"]
     for i in range(7):
@@ -125,5 +125,5 @@ def build(params: dict) -> bytes:
                    f"{round(d7['temperature_2m_min'][i]):>3}°/"
                    f"{round(d7['temperature_2m_max'][i]):<3}° "
                    f"{l[:10]:<10}{d7['precipitation_probability_max'][i] or 0:>3}%") + b"\n"
-    doc += txt("-" * COLS) + b"\n" + FEED_CUT
+    doc += txt("-" * tickets.COLS) + b"\n" + tickets.FEED_CUT
     return bytes(doc)

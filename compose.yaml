@@ -1,56 +1,11 @@
-# ════════════════════════════════════════════════════════════════════════════
-#  Papillote — stack prête pour Dockhand (ou `docker compose up -d`)
-#  Images construites par GitHub Actions et publiées sur ghcr.io.
-#  Tous les réglages se font par variables d'environnement (valeurs par défaut
-#  entre ${...:-défaut}) : dans Dockhand, onglet « Environment » de la stack.
-# ════════════════════════════════════════════════════════════════════════════
 services:
-  cups:
-    image: ghcr.io/dominolechat/papillote-cups:${PAPILLOTE_VERSION:-latest}
-    container_name: papillote-cups
-    restart: unless-stopped
-    network_mode: host            # OBLIGATOIRE : mDNS/Bonjour pour AirPrint
-    devices:
-      - /dev/bus/usb:/dev/bus/usb # Zebra LP2844 (backend usb:// libusb)
-      - ${EPSON_DEVICE:-/dev/ttyUSB0}:/dev/ttyUSB0   # Epson TM-T88II via CH340
-    environment:
-      - EPSON_BAUD=${EPSON_BAUD:-19200}              # = DIP switches de l'Epson
-      - CUPS_ADMIN_PASSWORD=${CUPS_ADMIN_PASSWORD:-print}
+  papillote:
+    image: ghcr.io/dominolechat/papillote:latest
+    network_mode: host   # AirPrint (Bonjour) et imprimantes réseau
+    privileged: true     # accès aux imprimantes USB et série
     volumes:
-      - cups-data:/etc/cups
-      - /var/run/dbus:/var/run/dbus
-    mem_limit: 192m
-    cpus: "1.0"
-
-  web:
-    image: ghcr.io/dominolechat/papillote-web:${PAPILLOTE_VERSION:-latest}   # -lite = sans IA
-    container_name: papillote-web
+      - papillote:/data
     restart: unless-stopped
-    network_mode: host
-    devices:
-      - ${EPSON_DEVICE:-/dev/ttyUSB0}:/dev/ttyUSB0
-    environment:
-      - PORT=${PAPILLOTE_PORT:-8080}
-      - CUPS_SERVER=localhost:631
-      - SERIAL_PORT=/dev/ttyUSB0
-      - SERIAL_BAUD=${EPSON_BAUD:-19200}
-      - ZEBRA_SPEED=${ZEBRA_SPEED:-1}
-      - ZEBRA_DENSITY=${ZEBRA_DENSITY:-12}
-      - WIFI_SSID=${WIFI_SSID:-Invités}
-      - METEO_LAT=${METEO_LAT:-48.8566}
-      - METEO_LON=${METEO_LON:-2.3522}
-      - METEO_VILLE=${METEO_VILLE:-Paris}
-      - MARMITON_SYNC_HEURES=${MARMITON_SYNC_HEURES:-0}   # 0 = synchro manuelle
-      - OMP_NUM_THREADS=${OMP_NUM_THREADS:-4}
-      - DATA_DIR=/data
-      - U2NET_HOME=/data/models     # cache du modèle IA (persistant)
-    volumes:
-      - ${PAPILLOTE_DATA:-papillote-data}:/data   # ou un chemin, ex. /srv/papillote
-    depends_on:
-      - cups
-    mem_limit: 1g                   # rembg a besoin de ~500 Mo en pointe
-    cpus: "2.0"
 
 volumes:
-  cups-data:
-  papillote-data:
+  papillote:

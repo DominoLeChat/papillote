@@ -33,9 +33,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: papillote-web,  context: webapp, suffix: "",      args: "ENABLE_AI=true" }
-          - { name: papillote-web,  context: webapp, suffix: "-lite", args: "ENABLE_AI=false" }
-          - { name: papillote-cups, context: cups,   suffix: "",      args: "" }
+          - { name: papillote, context: ".", suffix: "",      args: "ENABLE_AI=true" }
+          - { name: papillote, context: ".", suffix: "-lite", args: "ENABLE_AI=false" }
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3

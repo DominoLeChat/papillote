@@ -21,9 +21,11 @@ def http_text(url, timeout=15):
 def police(taille=22):
     return ImageFont.load_default(size=taille)
 
-def tableau(entetes, lignes, largeur=512, h_ligne=42, l_col0=None):
+def tableau(entetes, lignes, largeur=None, h_ligne=42, l_col0=None):
     """Dessine un tableau PIL : entetes = colonnes, lignes = liste de listes
     (cellules texte, '' = case vide à remplir au stylo)."""
+    import tickets
+    largeur = largeur or tickets.WIDTH
     nc = len(entetes)
     l_col0 = l_col0 or (largeur // nc)
     l_autres = (largeur - l_col0) // max(1, nc - 1)

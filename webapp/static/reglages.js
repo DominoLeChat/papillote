@@ -33,9 +33,11 @@ async function chargerReglages() {
       <div class="desc"><strong>${esc(p.nom)}</strong>
         ${c.ticket === p.id ? '<span class="tag">Tickets et recettes</span>' : ''}
         ${c.etiquette === p.id ? '<span class="tag">Étiquettes</span>' : ''}
-        ${c.airprint && p.airprint ? '<span class="tag">AirPrint</span>' : ''}<br>
+        <br>
         <small>${esc(p.resume)}</small><br><small class="uri">${esc(p.uri || 'adresse à régler')}</small></div>
       <div class="actions">
+        <label class="coche air" title="Visible depuis l'iPhone, l'iPad et le Mac">
+          <input type="checkbox" ${p.airprint ? 'checked' : ''} onchange="basculerAirprint('${p.id}', this.checked)"> 📲 AirPrint</label>
         <button class="btn sec petit" onclick="testerImprimante('${p.id}', this)">Page de test</button>
         <button class="btn sec petit" onclick="editerImprimante('${p.id}')">Modifier</button>
         <button class="btn danger petit" onclick="supprimerImprimante('${p.id}')">Supprimer</button>
@@ -51,7 +53,6 @@ async function chargerReglages() {
       <div><label>Imprimante des tickets et recettes</label><select id="pr_ticket">${opts('ticket')}</select></div>
       <div><label>Imprimante des étiquettes (photos)</label><select id="pr_etiquette">${opts('etiquette')}</select></div>
       <div><label>Ville par défaut (météo)</label><input id="pr_ville" value="${esc(c.meteo_ville)}"></div>
-      <div><label>Réseau wifi invités (ticket wifi)</label><input id="pr_ssid" value="${esc(c.wifi_ssid)}"></div>
       <div><label>Synchro Marmiton automatique</label><select id="pr_marmiton">
         ${[[0, 'Manuelle'], [6, 'Toutes les 6 h'], [24, 'Tous les jours'], [168, 'Toutes les semaines']]
           .map(([v, l]) => `<option value="${v}" ${+c.marmiton_sync_heures === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -60,16 +61,14 @@ async function chargerReglages() {
           .map(([v, l]) => `<option value="${v}" ${+(c.cache_vignettes_mo || 1024) === v ? 'selected' : ''}>${l} maximum</option>`).join('')}</select>
         <p class="aide" id="pr_cache_etat">…</p></div>
     </div>
-    <label class="coche"><input type="checkbox" id="pr_airprint" ${c.airprint ? 'checked' : ''}>
-      Partager les imprimantes en AirPrint (iPhone, iPad, Mac)</label>
     <label class="coche"><input type="checkbox" id="pr_majs" ${c.verifier_majs !== false ? 'checked' : ''}>
       Rechercher les mises à jour de Papillote</label>
     <p class="aide" id="pr_version"></p>
     <p><button class="btn" id="pr_ok">Enregistrer</button> <span class="aide" id="pr_msg"></span></p>`;
   $('#pr_ok').onclick = async () => {
     await sauverConfig({ ticket: $('#pr_ticket').value, etiquette: $('#pr_etiquette').value,
-      meteo_ville: $('#pr_ville').value, wifi_ssid: $('#pr_ssid').value,
-      marmiton_sync_heures: +$('#pr_marmiton').value, airprint: $('#pr_airprint').checked,
+      meteo_ville: $('#pr_ville').value,
+      marmiton_sync_heures: +$('#pr_marmiton').value,
       cache_vignettes_mo: +$('#pr_cache').value, verifier_majs: $('#pr_majs').checked });
     chargerMaj();
     $('#pr_msg').textContent = '✅ Enregistré';
@@ -90,6 +89,13 @@ async function afficherCache(j) {
     ${j.photos ? '<button class="lien" id="pr_cache_vider">Vider</button>' : ''}`;
   const b = $('#pr_cache_vider');
   if (b) b.onclick = async () => afficherCache(await api('/api/recettes/cache/vider', { method: 'POST' }));
+}
+
+/* AirPrint : un interrupteur par imprimante, directement dans la liste */
+async function basculerAirprint(id, actif) {
+  const imps = CONFIG.imprimantes.map(p => p.id === id ? { ...p, airprint: actif } : p);
+  await sauverConfig({ imprimantes: imps });
+  toast(actif ? 'Partagée en AirPrint' : 'Plus partagée en AirPrint');
 }
 
 async function sauverConfig(changements) {

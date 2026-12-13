@@ -43,7 +43,8 @@ class Bloc:
     type: str                         # texte | image | qr | ligne | vide
     texte: str = ""
     gras: bool = False
-    double: bool = False
+    double: bool = False              # double largeur + hauteur
+    haut: bool = False                # double hauteur seulement (titre)
     centre: bool = False
     inverse: bool = False
     image: Image.Image | None = field(default=None, repr=False)
@@ -78,7 +79,8 @@ def mise_en_page(r: dict, o: Options) -> list[Bloc]:
         if im is not None:
             b += [Bloc("image", image=im), Bloc("vide")]
 
-    b.append(Bloc("texte", r["titre"], gras=True, double=True, centre=True))
+    # Titre en double hauteur seulement : lisible sans prendre 4 lignes
+    b.append(Bloc("texte", r["titre"], gras=True, haut=True, centre=True))
     base = int(r.get("portions") or 0)
     cible = o.portions or base
     facteur = (cible / base) if (base and cible) else 1.0
@@ -156,7 +158,8 @@ def escpos(blocs: list[Bloc]) -> bytes:
             doc += b"\n"
         else:
             cols = tickets.COLS // 2 if bl.double else tickets.COLS
-            doc += (ALIGN_C if bl.centre else ALIGN_L) + (DOUBLE if bl.double else NORMAL)
+            taille = DOUBLE if bl.double else (b"\x1d!\x01" if bl.haut else NORMAL)
+            doc += (ALIGN_C if bl.centre else ALIGN_L) + taille
             doc += (BOLD_ON if bl.gras else b"") + (INVERSE_ON if bl.inverse else b"")
             ind = "   " if bl.texte[:4] in ("[ ] ",) else ""
             for l in textwrap.wrap(bl.texte, cols, subsequent_indent=ind) or [""]:
@@ -190,15 +193,15 @@ def apercu_png(blocs: list[Bloc]) -> bytes:
             q = _qr_image(bl.texte)
             lignes.append((q.height + h_txt, ("img", _centrer(q))))
         elif bl.type == "ligne":
-            lignes.append((h_txt, ("txt", "-" * tickets.COLS, False, False, False, False)))
+            lignes.append((h_txt, ("txt", "-" * tickets.COLS, False, False, False, False, False)))
         elif bl.type == "vide":
             lignes.append((h_txt, None))
         else:
             cols = tickets.COLS // 2 if bl.double else tickets.COLS
             ind = "   " if bl.texte.startswith("[ ] ") else ""
             for l in textwrap.wrap(bl.texte, cols, subsequent_indent=ind) or [""]:
-                lignes.append((h_txt * (2 if bl.double else 1),
-                               ("txt", l, bl.gras, bl.double, bl.centre, bl.inverse)))
+                lignes.append((h_txt * (2 if bl.double or bl.haut else 1),
+                               ("txt", l, bl.gras, bl.double, bl.centre, bl.inverse, bl.haut)))
     marge = 24
     H = sum(h for h, _ in lignes) + marge * 2
     img = Image.new("L", (tickets.WIDTH, H), 255)
@@ -208,13 +211,18 @@ def apercu_png(blocs: list[Bloc]) -> bytes:
         if op and op[0] == "img":
             img.paste(op[1], (0, y))
         elif op:
-            _, l, gras, double, centre, inverse = op
+            _, l, gras, double, centre, inverse, haut = op
             f = _police(gras, double)
             larg = d.textlength(l, font=f)
             x = (tickets.WIDTH - larg) / 2 if centre else 0
-            if inverse:
-                d.rectangle((x, y, x + larg, y + h - 1), fill=0)
-            d.text((x, y), l, font=f, fill=255 if inverse else 0)
+            if haut:                    # texte normal étiré ×2 en hauteur
+                t = Image.new("L", (max(1, int(larg)), h_txt), 255)
+                ImageDraw.Draw(t).text((0, 0), l, font=f, fill=0)
+                img.paste(t.resize((t.width, h)), (int(x), y))
+            else:
+                if inverse:
+                    d.rectangle((x, y, x + larg, y + h - 1), fill=0)
+                d.text((x, y), l, font=f, fill=255 if inverse else 0)
         y += h
     buf = io.BytesIO()
     img.save(buf, "PNG", optimize=True)

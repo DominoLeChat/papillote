@@ -130,11 +130,6 @@ def _ip_locale() -> bool:
         return False
 
 
-def _jeton_bearer() -> str | None:
-    a = request.headers.get("Authorization", "")
-    return a[7:].strip() if a.lower().startswith("bearer ") else None
-
-
 def _meme_site() -> bool:
     """Refuse les requêtes d'écriture venues d'un autre site (CSRF)."""
     sfs = request.headers.get("Sec-Fetch-Site")
@@ -153,15 +148,9 @@ def controle_acces():
     if not comptes.actif():
         g.user = {"id": 0, "nom": "local", "admin": True}
         return None
-    bearer = _jeton_bearer()
-    if bearer:
-        g.user = comptes.par_jeton(bearer)
-        if not g.user:
-            return jsonify(ok=False, error="Jeton d'accès invalide"), 401
-    else:
-        if request.method not in ("GET", "HEAD", "OPTIONS") and not _meme_site():
-            return jsonify(ok=False, error="Requête refusée (autre site)"), 403
-        g.user = comptes.session(g.jeton)
+    if request.method not in ("GET", "HEAD", "OPTIONS") and not _meme_site():
+        return jsonify(ok=False, error="Requête refusée (autre site)"), 403
+    g.user = comptes.session(g.jeton)
     if request.path.startswith(PUBLIC):
         return None
     if not g.user:
@@ -255,8 +244,7 @@ def _erreur_compte(f):
 def api_moi():
     u = g.user
     return jsonify(ok=True, user=u, auth=comptes.actif(),
-                   sessions=comptes.sessions_de(u["id"], g.jeton) if u["id"] else [],
-                   jetons=comptes.jetons_de(u["id"]) if u["id"] else [])
+                   sessions=comptes.sessions_de(u["id"], g.jeton) if u["id"] else [])
 
 
 @app.post("/api/moi/mdp")
@@ -271,18 +259,6 @@ def api_moi_mdp():
 @app.post("/api/moi/deconnecter-autres")
 def api_moi_autres():
     return jsonify(ok=True, n=comptes.fermer_autres_sessions(g.user["id"], g.jeton))
-
-
-@app.post("/api/moi/jetons")
-def api_moi_jeton():
-    nom = (request.get_json(silent=True) or {}).get("nom", "")
-    return jsonify(ok=True, jeton=comptes.creer_jeton(g.user["id"], nom))
-
-
-@app.delete("/api/moi/jetons/<int:jid>")
-def api_moi_jeton_suppr(jid):
-    comptes.revoquer_jeton(g.user["id"], jid)
-    return jsonify(ok=True)
 
 
 @app.get("/api/comptes")
@@ -441,8 +417,8 @@ def api_reglages():
 def api_reglages_enregistrer():
     d = request.get_json(force=True) or {}
     c = imprimantes.charger()
-    for k in ("imprimantes", "ticket", "etiquette", "meteo_ville", "wifi_ssid",
-              "marmiton_sync_heures", "airprint", "bienvenue", "onglets", "cache_vignettes_mo",
+    for k in ("imprimantes", "ticket", "etiquette", "meteo_ville",
+              "marmiton_sync_heures", "bienvenue", "onglets", "cache_vignettes_mo",
               "verifier_majs", "maj_ignoree"):
         if k in d:
             c[k] = d[k]
@@ -530,27 +506,6 @@ def _worker():
 
 threading.Thread(target=_worker, daemon=True).start()
 
-
-# --- Tickets HA (inchangés) ---------------------------------------------------
-@app.route("/ticket/log", methods=["POST"])
-def route_ticket_log():
-    d = request.get_json(force=True, silent=True) or {}
-    try:
-        tickets.ticket_log(titre=d.get("title", "LOG"), texte=d.get("text", ""))
-        return jsonify(ok=True)
-    except Exception as exc:
-        return jsonify(ok=False, error=str(exc)), 500
-
-@app.route("/ticket/wifi", methods=["POST"])
-def route_ticket_wifi():
-    d = request.get_json(force=True, silent=True) or {}
-    try:
-        tickets.ticket_wifi(ssid=d.get("ssid", ""), voucher=d.get("voucher", ""),
-                            password=d.get("password", ""),
-                            validite=d.get("validite", ""), note=d.get("note", ""))
-        return jsonify(ok=True)
-    except Exception as exc:
-        return jsonify(ok=False, error=str(exc)), 500
 
 if __name__ == "__main__":
     from waitress import serve

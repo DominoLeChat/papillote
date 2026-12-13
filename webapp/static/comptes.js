@@ -1,6 +1,6 @@
 /* ═══════════ Comptes ═══════════
    Pastille du compte en haut, « Mon compte » (mot de passe, appareils
-   connectés, jetons d'accès) et gestion des comptes pour les administrateurs. */
+   connectés) et gestion des comptes pour les administrateurs. */
 let MOI = null;
 
 const quand = t => t ? new Date(t * 1000).toLocaleString('fr-FR',
@@ -42,18 +42,7 @@ function rendreMonCompte() {
     <div class="liste-comptes">${MOI.sessions.map(s => `
       <div class="ligne-compte"><strong>${esc(appareil(s.appareil))}${s.courante ? ' · cet appareil' : ''}</strong>
         <small>${esc(s.ip || '')} · depuis le ${quand(s.cree_le)}</small></div>`).join('')}</div>
-    ${MOI.sessions.length > 1 ? '<button class="btn sec petit" onclick="deconnecterAutres(this)">Déconnecter les autres appareils</button>' : ''}
-    <h3>Jetons d'accès</h3>
-    <p class="aide">Pour Home Assistant, un raccourci iOS ou un script : envoyez l'en-tête
-      <code>Authorization: Bearer &lt;jeton&gt;</code>. Le jeton n'est affiché qu'une fois.</p>
-    <div class="liste-comptes">${MOI.jetons.map(j => `
-      <div class="ligne-compte"><strong>${esc(j.nom)}</strong>
-        <small><code>${esc(j.debut)}…</code> · créé le ${quand(j.cree_le)} · utilisé ${quand(j.dernier_usage)}</small>
-        <button class="btn danger petit" onclick="revoquerJeton(${j.id})">Révoquer</button></div>`).join('')
-      || '<p class="aide">Aucun jeton.</p>'}</div>
-    <div id="mc_jeton"></div>
-    <p><input id="mc_jeton_nom" placeholder="Nom du jeton (ex. Home Assistant)" style="max-width:280px">
-      <button class="btn sec" onclick="creerJeton()">＋ Créer un jeton</button></p>`;
+    ${MOI.sessions.length > 1 ? '<button class="btn sec petit" onclick="deconnecterAutres(this)">Déconnecter les autres appareils</button>' : ''}`;
   $('#mc_ok').onclick = async () => {
     try {
       await api('/api/moi/mdp', { method: 'POST', json: { ancien: $('#mc_ancien').value, nouveau: $('#mc_nouveau').value } });
@@ -73,17 +62,6 @@ async function deconnecterAutres(btn) {
   const j = await api('/api/moi/deconnecter-autres', { method: 'POST' });
   toast(`${j.n} appareil(s) déconnecté(s)`); chargerMoi();
 }
-async function creerJeton() {
-  const j = await api('/api/moi/jetons', { method: 'POST', json: { nom: $('#mc_jeton_nom').value || 'Jeton' } });
-  await chargerMoi();
-  $('#mc_jeton').innerHTML = `<p class="aide">Copiez-le maintenant, il ne sera plus affiché :</p>
-    <div class="jeton-cree">${esc(j.jeton)}</div>`;
-}
-async function revoquerJeton(id) {
-  if (!confirm('Révoquer ce jeton ? Ce qui l\'utilise ne pourra plus imprimer.')) return;
-  await api('/api/moi/jetons/' + id, { method: 'DELETE' }); chargerMoi();
-}
-
 /* ---------- Gestion des comptes (administrateurs) ---------- */
 async function chargerComptes() {
   const j = await api('/api/comptes'), z = $('#gestionComptes');

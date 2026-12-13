@@ -2,14 +2,13 @@
 # -*- coding: utf-8 -*-
 """tickets.py — Impression ESC/POS DIRECTE sur Epson TM-T88II (port série).
 Contourne totalement CUPS : texte en police native (qualité maximale),
-logos et QR codes en raster GS v 0. Verrou fichier pour sérialiser l'accès
+images en raster GS v 0. Verrou fichier pour sérialiser l'accès
 au port entre requêtes concurrentes."""
 from __future__ import annotations
-import os, fcntl, textwrap, datetime
+import os, fcntl, textwrap
 from pathlib import Path
 import time
 import serial
-import qrcode
 from PIL import Image, ImageOps
 
 # --- Format du rouleau : mis à jour par configurer() depuis les Réglages -----
@@ -24,7 +23,6 @@ CP858     = b"\x1bt\x13"      # page de codes PC858 (accents français + €)
 ALIGN_L, ALIGN_C = b"\x1ba\x00", b"\x1ba\x01"
 BOLD_ON, BOLD_OFF = b"\x1bE\x01", b"\x1bE\x00"
 DOUBLE    = b"\x1d!\x11"      # taille x2 (largeur + hauteur)
-BIG       = b"\x1d!\x22"      # taille x3 (pour le code voucher)
 NORMAL    = b"\x1d!\x00"
 INVERSE_ON, INVERSE_OFF = b"\x1dB\x01", b"\x1dB\x00"
 FEED_CUT  = b"\x1bd\x05\x1dVB\x00"   # avance 5 lignes + coupe partielle
@@ -117,130 +115,3 @@ def _centrer_512(img: Image.Image) -> Image.Image:
     return canevas
 
 # --- Logos : chargés et binarisés une fois au démarrage ----------------------
-def _charger_logo(nom: str, largeur: int = 360) -> bytes | None:
-    p = Path(__file__).parent / "logos" / f"{nom}.png"
-    if not p.exists():
-        return None
-    img = Image.open(p)
-    # Fond blanc si transparence, binarisation par seuil (logos = aplats)
-    if img.mode in ("RGBA", "LA", "P"):
-        fond = Image.new("RGB", img.size, (255, 255, 255))
-        fond.paste(img.convert("RGBA"), mask=img.convert("RGBA").getchannel("A"))
-        img = fond
-    img = img.convert("L")
-    if img.width > largeur:
-        img = img.resize((largeur, round(img.height * largeur / img.width)),
-                         Image.LANCZOS)
-    img = img.point(lambda v: 0 if v < 128 else 255)
-    return _raster(_centrer_512(img))
-
-_LOGOS: dict = {}
-
-def _logo(nom: str) -> bytes | None:
-    """Logo binarisé, mis en cache pour la largeur de rouleau courante."""
-    if (nom, WIDTH) not in _LOGOS:
-        _LOGOS[(nom, WIDTH)] = _charger_logo(nom, largeur=min(360, WIDTH - 24))
-    return _LOGOS[(nom, WIDTH)]
-
-# --- QR code (la TM-T88II n'a PAS de QR natif -> rendu Python en raster) ----
-def _qr(data: str) -> bytes:
-    q = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M,
-                      box_size=9, border=2)
-    q.add_data(data)
-    q.make(fit=True)
-    img = q.make_image(fill_color="black", back_color="white").convert("L")
-    if img.width > 400:
-        img = img.resize((400, 400), Image.NEAREST)
-    return _raster(_centrer_512(img))
-
-def _echapper_wifi(s: str) -> str:
-    """Échappement des caractères spéciaux du format WIFI: (norme QR)."""
-    for c in "\\;,:\"":
-        s = s.replace(c, "\\" + c)
-    return s
-
-# =============================================================================
-# MOTEUR DE RENDU DE TEMPLATES (.tpl)
-# =============================================================================
-TPL_DIR = Path(os.environ.get("TPL_DIR", Path(__file__).parent / "tpl"))
-
-def _sizes() -> dict:
-    return {"normal": (NORMAL, COLS), "double": (DOUBLE, COLS // 2), "big": (BIG, COLS // 3)}
-
-class _Vars(dict):
-    """Substitution tolérante : une variable inconnue devient ''."""
-    def __missing__(self, k): return ""
-
-def _text_ligne(s: str, cols: int) -> bytes:
-    """Ligne de texte avec wrap + mini-markdown *gras*."""
-    out = bytearray()
-    for seg in textwrap.wrap(s, cols) or [""]:
-        gras = False
-        for part in seg.split("*"):
-            out += txt(part)
-            gras = not gras
-            out += BOLD_ON if gras else BOLD_OFF
-        out += BOLD_OFF + b"\n"
-    return bytes(out)
-
-def render_ticket(nom_tpl: str, variables: dict) -> bytes:
-    """Lit tpl/<nom>.tpl et le compile en flux ESC/POS.
-    Relu à chaque appel : éditer le fichier suffit, aucun redémarrage."""
-    chemin = TPL_DIR / f"{nom_tpl}.tpl"
-    if not chemin.exists():
-        raise FileNotFoundError(f"Template introuvable : {chemin}")
-
-    now = datetime.datetime.now()
-    v = _Vars(variables)
-    v.setdefault("date", now.strftime("%d/%m/%Y"))
-    v.setdefault("heure", now.strftime("%H:%M:%S"))
-    # Variantes échappées pour insertion dans un QR WIFI:
-    for k in ("ssid", "password"):
-        v[f"{k}_qr"] = _echapper_wifi(str(v.get(k, "")))
-
-    doc, cols = bytearray(INIT + CP858), COLS
-    for brute in chemin.read_text(encoding="utf-8").splitlines():
-        ligne = brute.strip()
-        if not ligne or ligne.startswith("#"):
-            continue
-        # Préfixe conditionnel : "?var directive ..." -> saut si var vide
-        if ligne.startswith("?"):
-            cond, _, reste = ligne[1:].partition(" ")
-            if not str(v.get(cond, "")).strip():
-                continue
-            ligne = reste.strip()
-
-        directive, _, arg = ligne.partition(" ")
-        arg = arg.format_map(v)
-
-        if   directive == "text":    doc += _text_ligne(arg, cols)
-        elif directive == "logo":
-            doc += (_logo(arg) or b"") + b"\n" if _logo(arg) else \
-                   INVERSE_ON + txt(f"  {arg.upper()}  ") + b"\n" + INVERSE_OFF
-        elif directive == "qr":      doc += _qr(arg) + b"\n"
-        elif directive == "align":   doc += ALIGN_C if arg == "center" else ALIGN_L
-        elif directive == "size":    code, cols = _sizes().get(arg, _sizes()["normal"]); doc += code
-        elif directive == "bold":    doc += BOLD_ON if arg == "on" else BOLD_OFF
-        elif directive == "inverse": doc += INVERSE_ON if arg == "on" else INVERSE_OFF
-        elif directive == "line":    doc += txt("-" * cols) + b"\n"
-        elif directive == "feed":    doc += b"\n" * max(1, int(arg or 1))
-        elif directive == "cut":     doc += FEED_CUT
-        else:
-            raise ValueError(f"Directive inconnue dans {nom_tpl}.tpl : '{directive}'")
-    return bytes(doc)
-
-# =============================================================================
-# API PUBLIQUE (signatures inchangées pour app.py)
-# =============================================================================
-def ticket_log(titre: str, texte: str) -> None:
-    imprimante()
-    envoyer(render_ticket("log", {"title": titre, "text": texte}))
-
-def ticket_wifi(ssid: str = "", voucher: str = "", password: str = "",
-                validite: str = "", note: str = "") -> None:
-    import imprimantes
-    imprimante()
-    ssid = ssid or imprimantes.charger().get("wifi_ssid", "")
-    envoyer(render_ticket("wifi", {
-        "ssid": ssid, "voucher": voucher, "password": password,
-        "validite": validite, "note": note}))

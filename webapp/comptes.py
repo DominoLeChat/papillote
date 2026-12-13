@@ -11,9 +11,7 @@ sur le réseau local. La connexion, elle, est gérée ici :
   en HTTPS (en-tête X-Forwarded-Proto du proxy) ;
 - anti-brute force : blocage temporaire après 5 échecs par compte ou par
   adresse en 15 minutes ;
-- requêtes d'écriture refusées si elles viennent d'un autre site (Origin) ;
-- jetons d'accès pour les automatisations (Home Assistant, raccourcis iOS),
-  à passer dans l'en-tête « Authorization: Bearer … ».
+- requêtes d'écriture refusées si elles viennent d'un autre site (Origin).
 
 Au tout premier lancement, la page de connexion propose de créer le compte
 administrateur."""
@@ -36,9 +34,7 @@ CREATE TABLE IF NOT EXISTS utilisateurs (
 CREATE TABLE IF NOT EXISTS sessions (
   empreinte TEXT PRIMARY KEY, uid INTEGER NOT NULL REFERENCES utilisateurs(id) ON DELETE CASCADE,
   cree_le REAL, expire REAL, appareil TEXT, ip TEXT);
-CREATE TABLE IF NOT EXISTS jetons (
-  id INTEGER PRIMARY KEY, uid INTEGER NOT NULL REFERENCES utilisateurs(id) ON DELETE CASCADE,
-  nom TEXT, empreinte TEXT UNIQUE, debut TEXT, cree_le REAL, dernier_usage REAL DEFAULT 0);
+DROP TABLE IF EXISTS jetons;
 CREATE TABLE IF NOT EXISTS echecs (cle TEXT, t REAL);
 CREATE INDEX IF NOT EXISTS echecs_cle ON echecs(cle, t);
 """
@@ -265,32 +261,3 @@ def sessions_de(uid: int, jeton_courant: str | None) -> list[dict]:
              "courante": s["empreinte"] == e}
             for s in _sql("SELECT * FROM sessions WHERE uid = ? AND expire > ? ORDER BY cree_le DESC",
                           (uid, time.time()))]
-
-
-# ════════════════════════════════════════════════════════════ jetons d'accès
-def creer_jeton(uid: int, nom: str) -> str:
-    jeton = "pap_" + secrets.token_urlsafe(32)
-    _sql("INSERT INTO jetons (uid, nom, empreinte, debut, cree_le) VALUES (?,?,?,?,?)",
-         (uid, (nom or "Jeton").strip()[:60], _empreinte(jeton), jeton[:8], time.time()), ecrire=True)
-    return jeton
-
-
-def jetons_de(uid: int) -> list[dict]:
-    return [dict(j)
-            for j in _sql("SELECT id, nom, debut, cree_le, dernier_usage FROM jetons "
-                          "WHERE uid = ? ORDER BY cree_le DESC", (uid,))]
-
-
-def revoquer_jeton(uid: int, jid: int) -> None:
-    _sql("DELETE FROM jetons WHERE id = ? AND uid = ?", (jid, uid), ecrire=True)
-
-
-def par_jeton(jeton: str | None) -> dict | None:
-    if not jeton or not jeton.startswith("pap_"):
-        return None
-    j = _sql("SELECT * FROM jetons WHERE empreinte = ?", (_empreinte(jeton),), un=True)
-    if not j:
-        return None
-    if time.time() - j["dernier_usage"] > 300:
-        _sql("UPDATE jetons SET dernier_usage = ? WHERE id = ?", (time.time(), j["id"]), ecrire=True)
-    return obtenir(j["uid"])

@@ -34,7 +34,7 @@ volumes:
 Déployez et ouvrez `http://<serveur>:8080`. Créez d'abord le **compte administrateur**, puis un **assistant** vous guide :
 il détecte les imprimantes branchées en USB, en série ou sur le réseau, propose le bon modèle, imprime
 une page de test, puis vous laisse choisir les fonctions voulues (photos, tickets à thème, AirPrint,
-météo, wifi, synchro Marmiton). C'est tout : aucune variable d'environnement, aucun fichier à éditer.
+météo, synchro Marmiton). C'est tout : aucune variable d'environnement, aucun fichier à éditer.
 
 | Bienvenue | Détection | Fonctions |
 |---|---|---|
@@ -85,8 +85,7 @@ et avec ses propres réglages. Une petite barre propose ensuite d'imprimer, sur 
 ### 🧩 Onglet Autres
 
 Les tickets à thème : météo (Météo-France), sudoku, labyrinthe, morpion, feuille de score, citation, bande dessinée.
-Ils s'adaptent à la largeur du rouleau (58 ou 80 mm). Plus les routes `/ticket/wifi` et `/ticket/log` pour Home Assistant
-(avec un jeton d'accès, voir plus bas).
+Ils s'adaptent à la largeur du rouleau (58 ou 80 mm).
 
 <img src="docs/captures/autres.png" alt="Autres tickets" width="700">
 
@@ -110,17 +109,7 @@ Ce qui protège la connexion :
 - requêtes venues d'autres sites refusées ;
 - un changement de mot de passe déconnecte tous les autres appareils.
 
-Dans **Mon compte**, chacun voit ses appareils connectés et peut créer des **jetons d'accès** pour les
-automatisations. Exemple pour Home Assistant :
-
-```yaml
-rest_command:
-  ticket_wifi:
-    url: http://<serveur>:8080/ticket/wifi
-    method: POST
-    headers:
-      Authorization: "Bearer pap_…"
-```
+Dans **Mon compte**, chacun peut changer son mot de passe et voir ses appareils connectés.
 
 AirPrint (port 631) ne passe pas par ces comptes : il est fait pour le réseau local, ne l'exposez pas sur Internet.
 
@@ -151,7 +140,7 @@ vitesse réglable selon les DIP switches) et réseau (`socket://192.168.1.50:910
 
 ### AirPrint (iPhone, iPad, Mac)
 
-Chaque imprimante est partagée en AirPrint (désactivable). Depuis l'iPhone, **Partager → Imprimer**
+Le partage AirPrint se règle imprimante par imprimante, dans l'assistant ou d'un clic dans **⚙️ Réglages → Imprimantes**. Depuis l'iPhone, **Partager → Imprimer**
 puis choisissez-la : un PDF d'étiquette UPS part sur la Zebra, un document sur l'imprimante à tickets,
 recadré au bon format.
 

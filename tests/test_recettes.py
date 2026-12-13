@@ -82,3 +82,31 @@ def test_api():
     assert c.get(f"/api/recettes/{rid}/apercu.png?portions=8").mimetype == "image/png"
     assert c.get("/").status_code == 200
     assert c.delete(f"/api/recettes/{rid}").json["ok"]
+
+
+def test_pertinence_web():
+    mots = recherche_web.mots_cles("Poké bowl")
+    assert mots == ["poke", "bowl"]
+    ok = {"titre": "Poke bowl au saumon", "url": "https://x/recette/1-poke-bowl"}
+    pluriel = {"titre": "Bowls végétariens", "url": "https://x/r/2"}
+    hors = {"titre": "Crêpes faciles", "url": "https://www.cuisineaz.com/recettes/crepes-faciles-1.aspx"}
+    assert recherche_web.pertinent(ok, mots) and recherche_web.pertinent(pluriel, mots)
+    assert not recherche_web.pertinent(hors, mots)
+    assert recherche_web.pertinent(hors, recherche_web.mots_cles("crêpe"))
+
+
+def test_images_srcset_et_voisines():
+    html = '''<li><picture><source data-srcset="/p/a-320.webp 320w, /p/a-640.webp 640w">
+              <img src="data:image/gif;base64,xx"></picture>
+              <a href="/recettes/recette_gratin_1.aspx">Gratin dauphinois</a></li>'''
+    res = recherche_web.extraire_resultats(
+        html, "https://www.marmiton.org/r", recherche_web.SOURCES[0]["lien"], 10)
+    assert res[0]["image"] == "https://www.marmiton.org/p/a-640.webp"
+
+
+def test_infos_page():
+    page = '''<meta property="og:image" content="https://i.test/og.jpg">
+      <script type="application/ld+json">{"@type":"Recipe","name":"X","totalTime":"PT1H5M",
+      "aggregateRating":{"ratingValue":"4,6","ratingCount":"212"}}</script>'''
+    i = recherche_web.infos_page(page, "https://x.test/r")
+    assert i == {"image_url": "https://i.test/og.jpg", "total_min": 65, "note": 4.6, "avis": 212}

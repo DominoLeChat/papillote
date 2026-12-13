@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Onglet Recettes : bibliothèque, recherche web, synchro Marmiton, impression."""
 from __future__ import annotations
-import io, json, logging, time
+import io, json, logging, re, threading, time
 from flask import (Blueprint, jsonify, request, send_from_directory, redirect,
                    send_file, Response)
 from PIL import Image
@@ -157,6 +157,21 @@ def web():
     return jsonify(ok=True, **res)
 
 
+@bp.get("/api/recettes/web/infos")
+def web_infos():
+    url = request.args.get("url", "")
+    if not re.match(r"https?://", url):
+        return _err(ValueError("URL invalide"))
+    return jsonify(ok=True, **recherche_web.infos(url, request.args.get("image", "")))
+
+
+@bp.get("/recettes/vignettes/<fichier>")
+def vignette(fichier):
+    if not re.fullmatch(r"[0-9a-f]{20}\.jpg", fichier):
+        return _err(ValueError("Introuvable"), 404)
+    return send_from_directory(recherche_web.CACHE_DIR, fichier, max_age=7 * 86400)
+
+
 @bp.get("/api/recettes/sources")
 def sources():
     return jsonify(ok=True, sources=[{"id": s["id"], "nom": s["nom"]}
@@ -247,3 +262,7 @@ def init(app):
     db.conn()
     app.register_blueprint(bp)
     marmiton.boucle_auto()
+
+
+# Vignettes web de plus de 30 jours : ménage au démarrage
+threading.Thread(target=recherche_web.purger_cache, daemon=True).start()

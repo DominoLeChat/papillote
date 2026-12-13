@@ -49,6 +49,11 @@ select.puce { appearance: none; padding-right: 1.6rem;
 .carte-r:hover { transform: translateY(-2px); box-shadow: 0 8px 24px #0006; }
 .carte-r .photo { aspect-ratio: 4/3; background: var(--carte2) center/cover no-repeat;
   display: flex; align-items: center; justify-content: center; font-size: 2.6rem; }
+.carte-r .photo.chargement { background-image: linear-gradient(100deg, var(--carte2) 30%, #ffffff10 50%, var(--carte2) 70%);
+  background-size: 300% 100%; animation: reflet 1.4s linear infinite; }
+@keyframes reflet { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+.carte-r .photo.ok { animation: apparait .3s ease; }
+@keyframes apparait { from { opacity: .3; } }
 .carte-r .corps { padding: .7rem .8rem .8rem; display: flex; flex-direction: column; gap: .3rem; flex: 1; }
 .carte-r .titre { font-weight: 600; line-height: 1.25; display: -webkit-box;
   -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

@@ -114,17 +114,54 @@ async function chercherWeb() {
     $('#r_web_bilan').textContent = j.sources.map(s => `${s.nom} ${s.n}`).join(' · ');
     R.web = j.resultats;
     $('#r_web_grille').innerHTML = j.resultats.map((r, i) => `
-      <div class="carte-r" onclick="apercuWeb(${i})">
-        <div class="photo" ${r.image ? `style="background-image:url('${esc(r.image)}')"` : ''}>${r.image ? '' : '🌐'}</div>
+      <div class="carte-r" data-i="${i}" onclick="apercuWeb(${i})">
+        <div class="photo chargement"></div>
         <span class="badge">${esc(r.source)}</span>
-        <div class="corps"><div class="titre">${esc(r.titre)}</div></div>
+        <div class="corps"><div class="titre">${esc(r.titre)}</div><div class="meta"></div></div>
         <div class="actions-web" onclick="event.stopPropagation()">
           ${r.id ? `<button class="btn sec" onclick="ouvrirFiche(${r.id})">✔ Dans le carnet</button>`
                  : `<button class="btn sec" onclick="ajouterWeb(${i}, this)">＋ Carnet</button>`}
           <button class="btn" onclick="imprimerWeb(${i}, this)">🖨</button>
         </div>
       </div>`).join('') || '<div class="vide-liste" style="grid-column:1/-1">Aucun résultat sur les sites de recettes.</div>';
+    observerVignettes();
   } catch (e) { $('#r_web_bilan').textContent = '❌ ' + e.message; }
+}
+
+/* Photos, temps et note des résultats web : récupérés par le serveur
+   (les sites bloquent souvent l'affichage direct), au fil du défilement. */
+const VIGNETTES = { file: [], actifs: 0, obs: null };
+function observerVignettes() {
+  VIGNETTES.obs?.disconnect(); VIGNETTES.file = [];
+  VIGNETTES.obs = new IntersectionObserver(entrees => entrees.forEach(e => {
+    if (!e.isIntersecting) return;
+    VIGNETTES.obs.unobserve(e.target); VIGNETTES.file.push(e.target); pomperVignettes();
+  }), { rootMargin: '300px' });
+  document.querySelectorAll('#r_web_grille .carte-r[data-i]').forEach(c => VIGNETTES.obs.observe(c));
+}
+function pomperVignettes() {
+  while (VIGNETTES.actifs < 4 && VIGNETTES.file.length) {
+    const carte = VIGNETTES.file.shift(), r = R.web[carte.dataset.i];
+    if (!r) continue;
+    VIGNETTES.actifs++;
+    api('/api/recettes/web/infos?' + new URLSearchParams({ url: r.url, image: r.image || '' }))
+      .then(j => remplirCarteWeb(carte, r, j)).catch(() => remplirCarteWeb(carte, r, {}))
+      .finally(() => { VIGNETTES.actifs--; pomperVignettes(); });
+  }
+}
+function remplirCarteWeb(carte, r, j) {
+  const photo = carte.querySelector('.photo');
+  photo.classList.remove('chargement');
+  if (j.image) {
+    const img = new Image();
+    img.onload = () => { r.vignette = img.src; photo.style.backgroundImage = `url('${img.src}')`; photo.classList.add('ok'); };
+    img.onerror = () => { photo.textContent = '🍽'; };
+    img.src = '/recettes/vignettes/' + j.image;
+  } else photo.textContent = '🍽';
+  Object.assign(r, { total_min: j.total_min, note_web: j.note });
+  carte.querySelector('.meta').innerHTML = [
+    j.note ? `<span title="${j.avis || 0} avis">★ ${Number(j.note).toFixed(1)}${j.avis ? ` (${j.avis})` : ''}</span>` : '',
+    j.total_min ? `<span>⏱ ${duree(j.total_min)}</span>` : ''].join('');
 }
 
 async function ajouterWeb(i, btn) {
@@ -161,7 +198,8 @@ async function apercuWeb(i) {
     const x = j.recette;
     $('#fi_titre').textContent = x.titre;
     $('#fi_contenu').innerHTML = `
-      ${x.image_url ? `<img class="hero" src="${esc(x.image_url)}" alt="">` : ''}
+      ${r.vignette || x.image_url ? `<img class="hero" referrerpolicy="no-referrer"
+        src="${esc(r.vignette || x.image_url)}" alt="" onerror="this.remove()">` : ''}
       <div class="infos-fiche">${infosTexte(x)}<a href="${esc(r.url)}" target="_blank">${esc(r.source)} ↗</a></div>
       <h3>Ingrédients</h3><ul class="ing">${x.ingredients.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
       <h3>Préparation</h3><ol class="et">${x.etapes.map(l => `<li>${esc(l)}</li>`).join('')}</ol>

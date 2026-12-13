@@ -82,3 +82,60 @@ def test_api():
     assert c.get(f"/api/recettes/{rid}/apercu.png?portions=8").mimetype == "image/png"
     assert c.get("/").status_code == 200
     assert c.delete(f"/api/recettes/{rid}").json["ok"]
+
+
+def test_pertinence_web():
+    mots = recherche_web.mots_cles("Poké bowl")
+    assert mots == ["poke", "bowl"]
+    ok = {"titre": "Poke bowl au saumon", "url": "https://x/recette/1-poke-bowl"}
+    pluriel = {"titre": "Bowls végétariens", "url": "https://x/r/2"}
+    hors = {"titre": "Crêpes faciles", "url": "https://www.cuisineaz.com/recettes/crepes-faciles-1.aspx"}
+    assert recherche_web.pertinent(ok, mots) and recherche_web.pertinent(pluriel, mots)
+    assert not recherche_web.pertinent(hors, mots)
+    assert recherche_web.pertinent(hors, recherche_web.mots_cles("crêpe"))
+
+
+def test_images_srcset_et_voisines():
+    html = '''<li><picture><source data-srcset="/p/a-320.webp 320w, /p/a-640.webp 640w">
+              <img src="data:image/gif;base64,xx"></picture>
+              <a href="/recettes/recette_gratin_1.aspx">Gratin dauphinois</a></li>'''
+    res = recherche_web.extraire_resultats(
+        html, "https://www.marmiton.org/r", recherche_web.SOURCES[0]["lien"], 10)
+    assert res[0]["image"] == "https://www.marmiton.org/p/a-640.webp"
+
+
+def test_infos_page():
+    page = '''<meta property="og:image" content="https://i.test/og.jpg">
+      <script type="application/ld+json">{"@type":"Recipe","name":"X","totalTime":"PT1H5M",
+      "aggregateRating":{"ratingValue":"4,6","ratingCount":"212"}}</script>'''
+    i = recherche_web.infos_page(page, "https://x.test/r")
+    assert i == {"image_url": "https://i.test/og.jpg", "total_min": 65, "note": 4.6, "avis": 212}
+
+
+def test_cache_vignettes_limite_et_priorites(tmp_path, monkeypatch):
+    import io, os
+    from PIL import Image
+    monkeypatch.setattr(recherche_web, "CACHE_DIR", str(tmp_path))
+    recherche_web.vider()
+
+    def faux_telecharger(url, timeout=15, cookie=""):
+        b = io.BytesIO(); Image.effect_noise((480, 360), 80).convert("RGB").save(b, "JPEG", quality=95)
+        return b.getvalue()
+    monkeypatch.setattr(recherche_web, "telecharger", faux_telecharger)
+    urls = [f"https://x.test/r/{i}" for i in range(6)]
+    fav = db.ajouter({"url": urls[0], "titre": "Favorite", "ingredients": ["x"], "etapes": ["y"]})
+    db.modifier(fav["id"], {"favori": 1})
+    for u in urls:
+        recherche_web.compter(u)
+    for _ in range(5):
+        recherche_web.compter(urls[1])                 # la plus consultée
+    monkeypatch.setattr(recherche_web, "ranger", lambda limite=None: 0)
+    for u in urls:
+        recherche_web._vignette("https://img.test/a.jpg", u)
+    monkeypatch.undo()
+    monkeypatch.setattr(recherche_web, "CACHE_DIR", str(tmp_path))
+    taille = recherche_web.etat()["octets"]
+    assert recherche_web.ranger(limite=int(taille * 0.5)) >= 3
+    restants = {f[:-4] for f in os.listdir(tmp_path)}
+    assert recherche_web.cle(urls[0]) in restants and recherche_web.cle(urls[1]) in restants
+    assert recherche_web.etat()["octets"] <= taille * 0.5

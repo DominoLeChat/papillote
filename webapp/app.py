@@ -120,6 +120,16 @@ def _ip() -> str:
     return request.headers.get("CF-Connecting-IP") or request.remote_addr or "?"
 
 
+def _ip_locale() -> bool:
+    """Visiteur du réseau local ? (le premier compte ne se crée que depuis chez soi)"""
+    import ipaddress
+    try:
+        a = ipaddress.ip_address(_ip())
+        return a.is_private or a.is_loopback or a.is_link_local
+    except ValueError:
+        return False
+
+
 def _jeton_bearer() -> str | None:
     a = request.headers.get("Authorization", "")
     return a[7:].strip() if a.lower().startswith("bearer ") else None
@@ -189,7 +199,7 @@ def _avec_cookie(rep, jeton: str):
 def page_connexion():
     if g.user and comptes.actif():
         return redirect(_suite_sure(request.args.get("suite")))
-    return render_template("connexion.html", premier=comptes.aucun_compte())
+    return render_template("connexion.html", premier=comptes.aucun_compte(), local=_ip_locale())
 
 
 @app.post("/api/connexion")
@@ -206,6 +216,8 @@ def api_connexion():
 @app.post("/api/premier-compte")
 def api_premier_compte():
     d = request.get_json(silent=True) or {}
+    if not _ip_locale():
+        return jsonify(ok=False, error="Créez le premier compte depuis votre réseau local"), 403
     try:
         u = comptes.creer_premier_admin(d.get("nom", ""), d.get("mdp", ""))
     except comptes.ErreurCompte as exc:

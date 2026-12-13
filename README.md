@@ -92,15 +92,16 @@ Ils s'adaptent à la largeur du rouleau (58 ou 80 mm). Plus les routes `/ticket/
 
 ## Comptes et accès depuis Internet
 
-Papillote demande toujours une connexion. Le premier visiteur crée le compte administrateur : faites-le dès
-le déploiement. Il peut ensuite ajouter d'autres comptes dans **⚙️ Réglages → Comptes**. Les comptes simples
+Papillote demande toujours une connexion. Le compte administrateur se crée à la première visite, et
+seulement depuis le réseau local : personne ne peut le réclamer à votre place par Internet. Il peut ensuite ajouter d'autres comptes dans **⚙️ Réglages → Comptes**. Les comptes simples
 ont accès aux recettes, aux images et aux tickets. Les administrateurs gèrent aussi les imprimantes, les
 réglages et les comptes. Le carnet de recettes est commun à toute la maison.
 
 <img src="docs/captures/premier-compte.png" alt="Création du compte administrateur" width="380">
 
 Pour y accéder depuis l'extérieur, mettez Papillote derrière le reverse proxy de votre choix (Cloudflare Tunnel,
-Caddy, Traefik, Nginx Proxy Manager…). Il n'y a rien à régler côté Papillote, qui reconnaît le HTTPS du proxy.
+Caddy, Traefik, Nginx Proxy Manager…). Il n'y a rien à régler côté Papillote, qui reconnaît le HTTPS du proxy. N'ouvrez pas le port 8080 directement
+sur Internet : passez toujours par le proxy.
 
 Ce qui protège la connexion :
 - mots de passe hachés en scrypt ;

@@ -92,3 +92,13 @@ def test_changement_mdp_deconnecte_partout(client):
     assert comptes.session(t1) is None and comptes.session(t2) is None
     with pytest.raises(comptes.ErreurCompte):
         comptes.changer_mdp(u["id"], "mauvais", "nouveau-mdp-789")
+
+
+def test_premier_compte_seulement_en_local(client):
+    h = {"CF-Connecting-IP": "8.8.8.8"}               # visiteur via Cloudflare Tunnel
+    assert b"r\xc3\xa9seau local" in client.get("/connexion", headers=h).data
+    r = _post(client, "/api/premier-compte", {"nom": "pirate", "mdp": "12345678"}, headers=h)
+    assert r.status_code == 403
+    r = _post(client, "/api/premier-compte", {"nom": "admin", "mdp": "12345678"},
+              headers={"X-Forwarded-For": "192.168.1.20"})
+    assert r.json["ok"]

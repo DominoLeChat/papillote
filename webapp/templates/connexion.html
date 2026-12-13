@@ -14,6 +14,11 @@
 <main class="boite-connexion">
   <img src="/static/favicon.svg" width="64" height="64" alt="">
   <h1>Papil<span>lote</span></h1>
+  {% if premier and not local %}
+  <p class="intro">Papillote n'a pas encore de compte. Pour votre sécurité, le compte administrateur
+    se crée depuis le réseau local : ouvrez <strong>http://&lt;adresse du serveur&gt;:8080</strong>
+    depuis un appareil de la maison.</p>
+  {% else %}
   {% if premier %}
   <p class="intro">Bienvenue ! Créez le compte administrateur. Vous pourrez ajouter
     d'autres comptes ensuite dans ⚙️ Réglages.</p>
@@ -33,10 +38,11 @@
     <p class="erreur" id="err" role="alert"></p>
     <button class="btn" id="ok">{{ 'Créer le compte' if premier else 'Se connecter' }}</button>
   </form>
+  {% endif %}
 </main>
 <script>
 const premier = {{ 'true' if premier else 'false' }};
-document.getElementById('f').onsubmit = async e => {
+if (document.getElementById('f')) document.getElementById('f').onsubmit = async e => {
   e.preventDefault();
   const err = document.getElementById('err'), ok = document.getElementById('ok');
   const nom = document.getElementById('nom').value, mdp = document.getElementById('mdp').value;

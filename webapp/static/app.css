@@ -240,3 +240,5 @@ dialog.bienvenue { width: min(760px, 96vw); }
 .bv-options label.coche { align-items: flex-start; background: var(--carte2); padding: .8rem; border-radius: 12px; margin-top: .6rem !important; }
 .bv-options label.coche small { color: var(--doux); }
 .bv-options label.coche input { margin-top: .25rem; }
+
+button.lien { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; font: inherit; }

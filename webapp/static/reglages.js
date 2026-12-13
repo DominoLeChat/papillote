@@ -52,6 +52,10 @@ async function chargerReglages() {
       <div><label>Synchro Marmiton automatique</label><select id="pr_marmiton">
         ${[[0, 'Manuelle'], [6, 'Toutes les 6 h'], [24, 'Tous les jours'], [168, 'Toutes les semaines']]
           .map(([v, l]) => `<option value="${v}" ${+c.marmiton_sync_heures === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div><label>Cache des photos de recettes web</label><select id="pr_cache">
+        ${[[256, '256 Mo'], [512, '512 Mo'], [1024, '1 Go'], [2048, '2 Go'], [5120, '5 Go'], [10240, '10 Go']]
+          .map(([v, l]) => `<option value="${v}" ${+(c.cache_vignettes_mo || 1024) === v ? 'selected' : ''}>${l} maximum</option>`).join('')}</select>
+        <p class="aide" id="pr_cache_etat">…</p></div>
     </div>
     <label class="coche"><input type="checkbox" id="pr_airprint" ${c.airprint ? 'checked' : ''}>
       Partager les imprimantes en AirPrint (iPhone, iPad, Mac)</label>
@@ -59,9 +63,25 @@ async function chargerReglages() {
   $('#pr_ok').onclick = async () => {
     await sauverConfig({ ticket: $('#pr_ticket').value, etiquette: $('#pr_etiquette').value,
       meteo_ville: $('#pr_ville').value, wifi_ssid: $('#pr_ssid').value,
-      marmiton_sync_heures: +$('#pr_marmiton').value, airprint: $('#pr_airprint').checked });
+      marmiton_sync_heures: +$('#pr_marmiton').value, airprint: $('#pr_airprint').checked,
+      cache_vignettes_mo: +$('#pr_cache').value });
     $('#pr_msg').textContent = '✅ Enregistré';
   };
+  afficherCache().catch(() => {});
+}
+
+function tailleLisible(o) {
+  return o >= 1024 ** 3 ? (o / 1024 ** 3).toFixed(1).replace('.', ',') + ' Go'
+       : o >= 1024 ** 2 ? Math.round(o / 1024 ** 2) + ' Mo' : Math.round(o / 1024) + ' Ko';
+}
+async function afficherCache(j) {
+  j = j || await api('/api/recettes/cache');
+  const el = $('#pr_cache_etat'); if (!el) return;
+  el.innerHTML = `${tailleLisible(j.octets)} utilisés · ${j.photos} photo${j.photos > 1 ? 's' : ''}.
+    Une fois plein, on garde d'abord les favoris puis les plus consultées.
+    ${j.photos ? '<button class="lien" id="pr_cache_vider">Vider</button>' : ''}`;
+  const b = $('#pr_cache_vider');
+  if (b) b.onclick = async () => afficherCache(await api('/api/recettes/cache/vider', { method: 'POST' }));
 }
 
 async function sauverConfig(changements) {

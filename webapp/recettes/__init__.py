@@ -165,6 +165,17 @@ def web_infos():
     return jsonify(ok=True, **recherche_web.infos(url, request.args.get("image", "")))
 
 
+@bp.get("/api/recettes/cache")
+def cache_etat():
+    return jsonify(ok=True, **recherche_web.etat())
+
+
+@bp.post("/api/recettes/cache/vider")
+def cache_vider():
+    recherche_web.vider()
+    return jsonify(ok=True, **recherche_web.etat())
+
+
 @bp.get("/recettes/vignettes/<fichier>")
 def vignette(fichier):
     if not re.fullmatch(r"[0-9a-f]{20}\.jpg", fichier):
@@ -181,8 +192,9 @@ def sources():
 @bp.post("/api/recettes/web/apercu")
 def web_apercu():
     try:
-        return jsonify(ok=True, recette=importer.apercu_url(
-            (request.get_json(force=True) or {}).get("url", "")))
+        url = (request.get_json(force=True) or {}).get("url", "")
+        recherche_web.compter(url, 3)        # une fiche ouverte compte plus qu'un passage
+        return jsonify(ok=True, recette=importer.apercu_url(url))
     except Exception as exc:
         return _err(exc)
 
@@ -264,5 +276,5 @@ def init(app):
     marmiton.boucle_auto()
 
 
-# Vignettes web de plus de 30 jours : ménage au démarrage
-threading.Thread(target=recherche_web.purger_cache, daemon=True).start()
+# Cache des vignettes web : recalage et rangement au démarrage
+threading.Thread(target=recherche_web.demarrage, daemon=True).start()

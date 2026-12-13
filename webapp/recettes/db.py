@@ -64,6 +64,9 @@ CREATE TRIGGER IF NOT EXISTS recettes_au AFTER UPDATE ON recettes BEGIN
   VALUES (new.id, new.titre, new.ingredients, new.etapes, new.tags, new.commentaire, new.categorie);
 END;
 CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, valeur TEXT);
+-- Cache des photos de la recherche web (voir recherche_web.ranger)
+CREATE TABLE IF NOT EXISTS vignettes (cle TEXT PRIMARY KEY, url TEXT, taille INTEGER DEFAULT 0,
+  vues INTEGER DEFAULT 0, dernier REAL DEFAULT 0);
 """
 
 JSON_COLS = ("ingredients", "etapes", "tags")

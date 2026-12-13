@@ -201,12 +201,15 @@ def api_reglages_enregistrer():
     d = request.get_json(force=True) or {}
     c = imprimantes.charger()
     for k in ("imprimantes", "ticket", "etiquette", "meteo_ville", "wifi_ssid",
-              "marmiton_sync_heures", "airprint", "bienvenue", "onglets"):
+              "marmiton_sync_heures", "airprint", "bienvenue", "onglets", "cache_vignettes_mo"):
         if k in d:
             c[k] = d[k]
     c = imprimantes.enregistrer(c)
     tickets.configurer(imprimantes.par_role("ticket"))
     msgs = imprimantes.appliquer_cups()
+    if "cache_vignettes_mo" in d:
+        from recettes import recherche_web
+        threading.Thread(target=recherche_web.ranger, daemon=True).start()
     return jsonify(ok=True, config=c, messages=msgs)
 
 @app.get("/api/reglages/detecter")

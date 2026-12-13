@@ -13,6 +13,7 @@ import hashlib, html as htmlmod, io, json, logging, os, re, threading, time, uni
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote_plus, urljoin, unquote, urlparse, parse_qs
 
+from . import db
 from .importer import page, telecharger, _jsonld_recipe, _image_jsonld, minutes_iso
 
 log = logging.getLogger("recettes.web")
@@ -190,10 +191,16 @@ def chercher(q: str, sources: list[str] | None = None) -> dict:
 # Les sites bloquent souvent l'affichage direct de leurs photos (hotlink,
 # lazy-load en JS). On récupère donc la photo côté serveur, depuis la fiche
 # elle-même (og:image ou JSON-LD), avec le temps et la note, et on la garde
-# en cache dans /data.
+# en cache dans /data/cache/vignettes.
+#
+# Le cache a une taille maximale (Réglages, 1 Go par défaut). Quand elle est
+# dépassée, on supprime d'abord les photos les moins précieuses : on garde en
+# priorité les recettes en favoris, puis celles du carnet, puis les plus
+# consultées, puis les plus récentes.
 CACHE_DIR = os.path.join(os.environ.get("DATA_DIR", "/data"), "cache", "vignettes")
 _INFOS: dict[str, dict] = {}
 _VERROU = threading.Semaphore(6)
+_BASE = threading.Lock()
 _OG = re.compile(r'<meta[^>]+(?:property|name)\s*=\s*["\'](?:og:image|twitter:image)["\'][^>]*>', re.I)
 _CONTENT = re.compile(r'\bcontent\s*=\s*["\']([^"\']+)["\']', re.I)
 
@@ -227,8 +234,19 @@ def infos_page(page_html: str, url: str) -> dict:
     return out
 
 
-def _vignette(image_url: str, k: str) -> str:
+def compter(url: str, poids: int = 1) -> None:
+    """Une recette vue de plus (affichée dans les résultats, ouverte…)."""
+    with _BASE:
+        db.conn().execute(
+            "INSERT INTO vignettes (cle, url, vues, dernier) VALUES (?,?,?,?) "
+            "ON CONFLICT(cle) DO UPDATE SET vues = vues + excluded.vues, dernier = excluded.dernier",
+            (cle(url), url, poids, time.time()))
+        db.conn().commit()
+
+
+def _vignette(image_url: str, url: str) -> str:
     from PIL import Image
+    k = cle(url)
     chemin = os.path.join(CACHE_DIR, k + ".jpg")
     if not os.path.exists(chemin):
         brut = telecharger(image_url, timeout=15)
@@ -237,44 +255,111 @@ def _vignette(image_url: str, k: str) -> str:
         os.makedirs(CACHE_DIR, exist_ok=True)
         img.save(chemin + ".tmp", "JPEG", quality=80, optimize=True)
         os.replace(chemin + ".tmp", chemin)
+        with _BASE:
+            db.conn().execute("UPDATE vignettes SET taille = ? WHERE cle = ?",
+                              (os.path.getsize(chemin), k))
+            db.conn().commit()
+        ranger()
     return k + ".jpg"
 
 
 def infos(url: str, image_liste: str = "") -> dict:
+    compter(url)
     k = cle(url)
-    if k in _INFOS:
+    if k in _INFOS and (not _INFOS[k]["image"] or os.path.exists(os.path.join(CACHE_DIR, _INFOS[k]["image"]))):
         return _INFOS[k]
     res = {"image": "", "total_min": 0, "note": 0.0, "avis": 0}
     with _VERROU:
         try:
             i = infos_page(page(url), url)
             res.update({x: i[x] for x in ("total_min", "note", "avis")})
-            for img in (i["image_url"], image_liste):
-                if img:
-                    try:
-                        res["image"] = _vignette(img, k)
-                        break
-                    except Exception as exc:
-                        log.info("Vignette %s : %s", img, exc)
+            images = (i["image_url"], image_liste)
         except Exception as exc:
             log.info("Fiche %s indisponible : %s", url, exc)
-            if image_liste:
+            images = (image_liste,)
+        for img in images:
+            if img:
                 try:
-                    res["image"] = _vignette(image_liste, k)
-                except Exception:
-                    pass
+                    res["image"] = _vignette(img, url)
+                    break
+                except Exception as exc:
+                    log.info("Vignette %s : %s", img, exc)
     if len(_INFOS) > 2000:
         _INFOS.clear()
     _INFOS[k] = res
     return res
 
 
-def purger_cache(jours: int = 30) -> None:
-    limite = time.time() - jours * 86400
+def limite_octets() -> int:
+    import imprimantes
     try:
-        for f in os.listdir(CACHE_DIR):
-            p = os.path.join(CACHE_DIR, f)
-            if os.path.getmtime(p) < limite:
-                os.remove(p)
+        mo = float(imprimantes.charger().get("cache_vignettes_mo") or 1024)
+    except (TypeError, ValueError):
+        mo = 1024
+    return int(max(50, mo) * 1024 * 1024)
+
+
+def ranger(limite: int | None = None) -> int:
+    """Ramène le cache sous sa taille maximale (à 90 %, pour ne pas ranger
+    à chaque photo). Renvoie le nombre de photos supprimées."""
+    limite = limite_octets() if limite is None else limite
+    with _BASE:
+        c = db.conn()
+        total = c.execute("SELECT COALESCE(SUM(taille), 0) FROM vignettes").fetchone()[0]
+        if total <= limite:
+            return 0
+        lignes = c.execute("""
+            SELECT v.cle, v.taille FROM vignettes v LEFT JOIN recettes r ON r.url = v.url
+            WHERE v.taille > 0
+            ORDER BY COALESCE(r.favori, 0) ASC, (r.id IS NOT NULL) ASC, v.vues ASC, v.dernier ASC
+        """).fetchall()
+        n, cible = 0, limite * 0.9
+        for k, taille in lignes:
+            if total <= cible:
+                break
+            try:
+                os.remove(os.path.join(CACHE_DIR, k + ".jpg"))
+            except FileNotFoundError:
+                pass
+            c.execute("UPDATE vignettes SET taille = 0 WHERE cle = ?", (k,))
+            _INFOS.pop(k, None)
+            total -= taille; n += 1
+        # On oublie les recettes jamais revues et sans photo
+        c.execute("DELETE FROM vignettes WHERE taille = 0 AND vues <= 1 AND dernier < ?",
+                  (time.time() - 90 * 86400,))
+        c.commit()
+    log.info("Cache des vignettes : %d photo(s) supprimée(s)", n)
+    return n
+
+
+def etat() -> dict:
+    with _BASE:
+        t, n = db.conn().execute(
+            "SELECT COALESCE(SUM(taille), 0), COUNT(*) FROM vignettes WHERE taille > 0").fetchone()
+    return {"octets": t, "photos": n, "limite": limite_octets()}
+
+
+def vider() -> None:
+    with _BASE:
+        for f in os.listdir(CACHE_DIR) if os.path.isdir(CACHE_DIR) else []:
+            os.remove(os.path.join(CACHE_DIR, f))
+        db.conn().execute("UPDATE vignettes SET taille = 0")
+        db.conn().commit()
+    _INFOS.clear()
+
+
+def demarrage() -> None:
+    """Recale la base sur les fichiers présents, puis range."""
+    try:
+        presents = {f[:-4]: os.path.getsize(os.path.join(CACHE_DIR, f))
+                    for f in os.listdir(CACHE_DIR) if f.endswith(".jpg")}
     except FileNotFoundError:
-        pass
+        presents = {}
+    with _BASE:
+        c = db.conn()
+        c.execute("UPDATE vignettes SET taille = 0")
+        for k, t in presents.items():
+            c.execute("INSERT INTO vignettes (cle, taille, dernier) VALUES (?,?,?) "
+                      "ON CONFLICT(cle) DO UPDATE SET taille = excluded.taille", (k, t, time.time()))
+        c.commit()
+    ranger()

@@ -10,9 +10,22 @@ const api = async (url, opts = {}) => {
     opts.headers = { 'Content-Type': 'application/json' };
   }
   const r = await fetch(url, opts);
+  if (r.status === 401 && !url.startsWith('/api/moi/')) return sessionExpiree();
   const j = await r.json().catch(() => ({ ok: false, error: `Erreur ${r.status}` }));
   if (!j.ok) throw new Error(j.error || 'Erreur');
   return j;
+};
+/* Session expirée ou déconnectée ailleurs : retour à la page de connexion */
+function sessionExpiree() {
+  location.href = '/connexion?suite=' + encodeURIComponent(location.pathname + location.hash);
+  return new Promise(() => {});
+}
+// Les appels fetch directs (studio d'images…) passent aussi par là
+const _fetch = window.fetch.bind(window);
+window.fetch = async (...a) => {
+  const r = await _fetch(...a);
+  if (r.status === 401 && String(a[0]).startsWith('/') && !String(a[0]).startsWith('/api/moi/')) sessionExpiree();
+  return r;
 };
 function toast(msg, ok = true) {
   const t = $('#toast');

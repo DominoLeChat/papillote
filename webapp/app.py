@@ -4,16 +4,22 @@
 impression bit-perfect et plugins de tickets. PDF = CUPS/AirPrint uniquement."""
 from __future__ import annotations
 import io, os, re, json, time, uuid, subprocess
+from urllib.parse import quote
 from pathlib import Path
-from flask import Flask, request, render_template, jsonify, send_from_directory
+from flask import (Flask, request, render_template, jsonify, send_from_directory,
+                   redirect, g, make_response)
+from werkzeug.middleware.proxy_fix import ProxyFix
 from PIL import Image, ImageOps
 import threading, queue as qmod
-import dither, tickets, imprimantes
+import dither, tickets, imprimantes, comptes
 from plugins import charger_plugins
 import recettes
 
 app = Flask(__name__)
 app.json.ensure_ascii = False
+# Derrière un reverse proxy (Cloudflare Tunnel, Caddy…) : on lit le schéma
+# (https), l'hôte et l'adresse du visiteur transmis par le proxy.
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 PLUGINS = charger_plugins()
 recettes.init(app)
 tickets.configurer(imprimantes.par_role("ticket"))
@@ -105,6 +111,211 @@ def creer_item(nom, original: bytes, ext, rendus: dict, params) -> dict:
     return meta
 
 # ============================================================ ROUTES
+# ============================================================ CONNEXION
+PUBLIC = ("/connexion", "/api/connexion", "/api/premier-compte", "/api/sante", "/static/")
+ADMIN = ("/api/reglages", "/api/comptes")
+
+
+def _ip() -> str:
+    return request.headers.get("CF-Connecting-IP") or request.remote_addr or "?"
+
+
+def _ip_locale() -> bool:
+    """Visiteur du réseau local ? (le premier compte ne se crée que depuis chez soi)"""
+    import ipaddress
+    try:
+        a = ipaddress.ip_address(_ip())
+        return a.is_private or a.is_loopback or a.is_link_local
+    except ValueError:
+        return False
+
+
+def _jeton_bearer() -> str | None:
+    a = request.headers.get("Authorization", "")
+    return a[7:].strip() if a.lower().startswith("bearer ") else None
+
+
+def _meme_site() -> bool:
+    """Refuse les requêtes d'écriture venues d'un autre site (CSRF)."""
+    sfs = request.headers.get("Sec-Fetch-Site")
+    if sfs:
+        return sfs in ("same-origin", "none")
+    origine = request.headers.get("Origin")
+    if not origine:
+        return True
+    from urllib.parse import urlparse
+    return urlparse(origine).netloc in {request.host, request.headers.get("X-Forwarded-Host", "")}
+
+
+@app.before_request
+def controle_acces():
+    g.user, g.jeton = None, request.cookies.get(comptes.COOKIE)
+    if not comptes.actif():
+        g.user = {"id": 0, "nom": "local", "admin": True}
+        return None
+    bearer = _jeton_bearer()
+    if bearer:
+        g.user = comptes.par_jeton(bearer)
+        if not g.user:
+            return jsonify(ok=False, error="Jeton d'accès invalide"), 401
+    else:
+        if request.method not in ("GET", "HEAD", "OPTIONS") and not _meme_site():
+            return jsonify(ok=False, error="Requête refusée (autre site)"), 403
+        g.user = comptes.session(g.jeton)
+    if request.path.startswith(PUBLIC):
+        return None
+    if not g.user:
+        if request.path.startswith("/api/") or request.method != "GET":
+            return jsonify(ok=False, error="Connexion requise", connexion=True), 401
+        suite = request.full_path.rstrip("?")
+        return redirect("/connexion" + ("" if suite == "/" else "?suite=" + quote(suite)))
+    if request.path.startswith(ADMIN) and not g.user["admin"] and not (
+            request.path == "/api/reglages" and request.method == "GET"):
+        return jsonify(ok=False, error="Réservé aux administrateurs"), 403
+    return None
+
+
+@app.after_request
+def entetes_securite(r):
+    r.headers.setdefault("X-Content-Type-Options", "nosniff")
+    r.headers.setdefault("X-Frame-Options", "DENY")
+    r.headers.setdefault("Referrer-Policy", "same-origin")
+    if request.path.startswith("/api/"):
+        r.headers.setdefault("Cache-Control", "no-store")
+    return r
+
+
+def _suite_sure(s: str | None) -> str:
+    return s if s and s.startswith("/") and not s.startswith("//") and "\\" not in s else "/"
+
+
+def _avec_cookie(rep, jeton: str):
+    rep.set_cookie(comptes.COOKIE, jeton, max_age=comptes.DUREE_SESSION, httponly=True,
+                   secure=request.is_secure, samesite="Lax", path="/")
+    return rep
+
+
+@app.get("/api/sante")
+def api_sante():
+    """Pour le HEALTHCHECK Docker : ne dévoile rien."""
+    return jsonify(ok=True)
+
+
+@app.get("/connexion")
+def page_connexion():
+    if g.user and comptes.actif():
+        return redirect(_suite_sure(request.args.get("suite")))
+    return render_template("connexion.html", premier=comptes.aucun_compte(), local=_ip_locale())
+
+
+@app.post("/api/connexion")
+def api_connexion():
+    d = request.get_json(silent=True) or {}
+    try:
+        u = comptes.authentifier(d.get("nom", ""), d.get("mdp", ""), _ip())
+    except comptes.ErreurCompte as exc:
+        return jsonify(ok=False, error=str(exc)), 401
+    jeton = comptes.ouvrir_session(u["id"], request.headers.get("User-Agent", ""), _ip())
+    return _avec_cookie(jsonify(ok=True, user=u, suite=_suite_sure(d.get("suite"))), jeton)
+
+
+@app.post("/api/premier-compte")
+def api_premier_compte():
+    d = request.get_json(silent=True) or {}
+    if not _ip_locale():
+        return jsonify(ok=False, error="Créez le premier compte depuis votre réseau local"), 403
+    try:
+        u = comptes.creer_premier_admin(d.get("nom", ""), d.get("mdp", ""))
+    except comptes.ErreurCompte as exc:
+        return jsonify(ok=False, error=str(exc)), 400
+    jeton = comptes.ouvrir_session(u["id"], request.headers.get("User-Agent", ""), _ip())
+    return _avec_cookie(jsonify(ok=True, user=u, suite="/"), jeton)
+
+
+@app.post("/api/deconnexion")
+def api_deconnexion():
+    comptes.fermer_session(g.jeton)
+    rep = jsonify(ok=True)
+    rep.delete_cookie(comptes.COOKIE, path="/")
+    return rep
+
+
+def _erreur_compte(f):
+    from functools import wraps
+    @wraps(f)
+    def w(*a, **k):
+        try:
+            return f(*a, **k)
+        except comptes.ErreurCompte as exc:
+            return jsonify(ok=False, error=str(exc)), 400
+    return w
+
+
+@app.get("/api/moi")
+def api_moi():
+    u = g.user
+    return jsonify(ok=True, user=u, auth=comptes.actif(),
+                   sessions=comptes.sessions_de(u["id"], g.jeton) if u["id"] else [],
+                   jetons=comptes.jetons_de(u["id"]) if u["id"] else [])
+
+
+@app.post("/api/moi/mdp")
+@_erreur_compte
+def api_moi_mdp():
+    d = request.get_json(silent=True) or {}
+    comptes.changer_mdp(g.user["id"], d.get("ancien", ""), d.get("nouveau", ""))
+    jeton = comptes.ouvrir_session(g.user["id"], request.headers.get("User-Agent", ""), _ip())
+    return _avec_cookie(jsonify(ok=True), jeton)
+
+
+@app.post("/api/moi/deconnecter-autres")
+def api_moi_autres():
+    return jsonify(ok=True, n=comptes.fermer_autres_sessions(g.user["id"], g.jeton))
+
+
+@app.post("/api/moi/jetons")
+def api_moi_jeton():
+    nom = (request.get_json(silent=True) or {}).get("nom", "")
+    return jsonify(ok=True, jeton=comptes.creer_jeton(g.user["id"], nom))
+
+
+@app.delete("/api/moi/jetons/<int:jid>")
+def api_moi_jeton_suppr(jid):
+    comptes.revoquer_jeton(g.user["id"], jid)
+    return jsonify(ok=True)
+
+
+@app.get("/api/comptes")
+def api_comptes():
+    return jsonify(ok=True, comptes=comptes.liste())
+
+
+@app.post("/api/comptes")
+@_erreur_compte
+def api_comptes_creer():
+    d = request.get_json(silent=True) or {}
+    return jsonify(ok=True, compte=comptes.creer(d.get("nom", ""), d.get("mdp", ""), bool(d.get("admin"))))
+
+
+@app.patch("/api/comptes/<int:uid>")
+@_erreur_compte
+def api_comptes_modifier(uid):
+    d = request.get_json(silent=True) or {}
+    if uid == g.user["id"] and d.get("admin") is False:
+        raise comptes.ErreurCompte("Vous ne pouvez pas retirer vos propres droits")
+    return jsonify(ok=True, compte=comptes.modifier(
+        uid, admin=d.get("admin"), mdp=d.get("mdp") or None))
+
+
+@app.delete("/api/comptes/<int:uid>")
+@_erreur_compte
+def api_comptes_supprimer(uid):
+    if uid == g.user["id"]:
+        raise comptes.ErreurCompte("Vous ne pouvez pas supprimer votre propre compte")
+    comptes.supprimer(uid)
+    return jsonify(ok=True)
+
+
 @app.route("/")
 def index(): return render_template("index.html")
 

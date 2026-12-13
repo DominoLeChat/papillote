@@ -228,5 +228,3 @@ function formulaireImprimante(conteneur, exist, detectee, o = {}) {
     } catch (e) { toast(e.message, false); }
   };
 }
-
-chargerConfig().then(c => { if (!c.bienvenue) ouvrirBienvenue(); }).catch(() => {});

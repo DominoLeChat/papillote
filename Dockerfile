@@ -33,5 +33,5 @@ ENV DATA_DIR=/data PORT=8080 PYTHONUNBUFFERED=1 U2NET_HOME=/data/models \
     PAPILLOTE_PPD_DIR=/data/ppd
 VOLUME /data
 EXPOSE 8080 631
-HEALTHCHECK --interval=1m --timeout=5s CMD python -c "import urllib.request,os;urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"8080\")}/api/recettes/facettes',timeout=4)"
+HEALTHCHECK --interval=1m --timeout=5s CMD python -c "import urllib.request,os;urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"8080\")}/api/sante',timeout=4)"
 ENTRYPOINT ["/entrypoint.sh"]

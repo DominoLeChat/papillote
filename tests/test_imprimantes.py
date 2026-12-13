@@ -80,3 +80,13 @@ Device: uri = usb://EPSON/TM-T20III?serial=X
 def test_ppd_ticket():
     ppd = I._ppd(I.normaliser({"modele": "escpos-80-512", "nom": "Epson"}))
     assert "papillote-filtre" in ppd and "*DefaultResolution: 180dpi" in ppd
+
+
+def test_assistant_et_onglets():
+    from app import app
+    c = app.test_client()
+    conf = c.get("/api/reglages").json["config"]
+    assert conf["bienvenue"] is False and conf["onglets"] == {"images": True, "autres": True}
+    conf = c.post("/api/reglages", json={"bienvenue": True,
+                                         "onglets": {"images": True, "autres": False}}).json["config"]
+    assert conf["bienvenue"] is True and conf["onglets"]["autres"] is False

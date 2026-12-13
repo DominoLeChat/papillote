@@ -201,7 +201,7 @@ def api_reglages_enregistrer():
     d = request.get_json(force=True) or {}
     c = imprimantes.charger()
     for k in ("imprimantes", "ticket", "etiquette", "meteo_ville", "wifi_ssid",
-              "marmiton_sync_heures", "airprint"):
+              "marmiton_sync_heures", "airprint", "bienvenue", "onglets"):
         if k in d:
             c[k] = d[k]
     c = imprimantes.enregistrer(c)

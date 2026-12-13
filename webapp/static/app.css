@@ -212,3 +212,26 @@ label.coche input { width: auto; accent-color: var(--accent); }
 .form code { background: var(--fond); padding: .1rem .35rem; border-radius: 4px; font-size: .8rem; }
 [hidden] { display: none !important; }
 .imp .btn.sec { background: var(--carte); }
+
+/* ═══════════ Assistant de démarrage ═══════════ */
+dialog.bienvenue { width: min(760px, 96vw); }
+.bv-points { display: flex; justify-content: center; gap: .4rem; padding: 1.1rem 1rem .2rem; flex-wrap: wrap; }
+.bv-points span { display: flex; flex-direction: column; align-items: center; gap: .25rem; min-width: 74px;
+  color: var(--doux); font-weight: 700; font-size: .9rem; }
+.bv-points span small { font-weight: 400; font-size: .72rem; }
+.bv-points span.on { color: var(--accent); }
+.bv-points span.fait { color: var(--vert); }
+.bienvenue .contenu { min-height: 300px; }
+.bienvenue h2 { margin: .2rem 0 .6rem; }
+.bv-hero { text-align: center; padding: .5rem 0 1rem; }
+.bv-hero p { color: var(--doux); line-height: 1.5; }
+.bv-cartes { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin: 1rem 0; }
+@media (max-width: 560px) { .bv-cartes { grid-template-columns: 1fr; } }
+.bv-cartes div { background: var(--carte2); border-radius: 12px; padding: 1rem; display: flex; flex-direction: column; gap: .35rem; }
+.bv-cartes span { color: var(--doux); font-size: .88rem; }
+.bv-pied { display: flex; justify-content: space-between; gap: .6rem; padding: 1rem 1.2rem;
+  border-top: 1px solid var(--bord); position: sticky; bottom: 0; background: var(--carte); }
+.imp.ok { outline: 1px solid #6fcf8e66; }
+.bv-options label.coche { align-items: flex-start; background: var(--carte2); padding: .8rem; border-radius: 12px; margin-top: .6rem !important; }
+.bv-options label.coche small { color: var(--doux); }
+.bv-options label.coche input { margin-top: .25rem; }

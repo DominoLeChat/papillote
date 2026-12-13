@@ -149,6 +149,7 @@
       <div id="listeImprimantes"></div>
     </div>
     <div class="carte form" id="preferences"></div>
+    <p style="text-align:center"><button class="btn sec" onclick="ouvrirBienvenue()">✨ Relancer l'assistant de démarrage</button></p>
   </section>
 </div>
 
@@ -167,10 +168,18 @@
   <button class="fermer-d" onclick="fermer('d_petit')">✕</button></div>
   <div class="contenu form" id="pe_contenu"></div></dialog>
 
+<!-- Assistant de premier démarrage -->
+<dialog id="d_bienvenue" class="bienvenue">
+  <div class="bv-points" id="bv_points"></div>
+  <div class="contenu form" id="bv_contenu"></div>
+  <div class="bv-pied" id="bv_pied"></div>
+</dialog>
+
 <div class="toast" id="toast"></div>
 <script>const $ = s => document.querySelector(s);</script>
 <script src="/static/recettes.js"></script>
 <script src="/static/images.js"></script>
+<script src="/static/bienvenue.js"></script>
 <script src="/static/reglages.js"></script>
 <script>
 /* --- Navigation --- */

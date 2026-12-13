@@ -9,6 +9,7 @@ async function chargerConfig() {
   CONFIG = j.config; MODELES = j.modeles; LANGAGES = j.langages; CODEPAGES = j.codepages;
   $('#bandeauConfig').hidden = CONFIG.imprimantes.length > 0;
   remplirSelectStudio();
+  appliquerOnglets();
   return CONFIG;
 }
 
@@ -109,16 +110,27 @@ async function ajouterImprimante() {
 
 function editerImprimante(id, detectee = null) {
   const exist = id ? CONFIG.imprimantes.find(p => p.id === id) : null;
-  const mid = exist?.modele || detectee?.modele || 'escpos-80';
+  petite(exist ? `Modifier « ${exist.nom} »` : 'Nouvelle imprimante', '');
+  formulaireImprimante($('#pe_contenu'), exist, detectee, {
+    apres: n => { fermer('d_petit'); toast(`✅ « ${n.nom} » enregistrée`); } });
+}
+
+/* Formulaire d'imprimante, dans une fenêtre ou dans l'assistant.
+   o.role : limite les modèles proposés ; o.apres(imprimante) : après l'enregistrement. */
+function formulaireImprimante(conteneur, exist, detectee, o = {}) {
+  const roleOk = k => !o.role || MODELES[k].role === o.role;
+  const defaut = o.role === 'etiquette' ? 'zpl-203' : 'escpos-80';
+  const guess = detectee?.modele && roleOk(detectee.modele) ? detectee.modele : null;
+  const mid = exist?.modele || guess || defaut;
   const p = exist ? { ...exist } : { ...MODELES[mid], modele: mid, uri: detectee?.uri || '',
     nom: detectee?.nom && !detectee.nom.startsWith('Port série') ? detectee.nom : MODELES[mid].nom.split(',')[0],
     airprint: true, coupe: true, densite: 12, vitesse: 2, codepage: 'cp858' };
   const serie = (p.uri || '').startsWith('serial:');
   const baud = (p.uri.match(/baud=(\d+)/) || [])[1] || '19200';
-  petite(exist ? `Modifier « ${exist.nom} »` : 'Nouvelle imprimante', `
+  conteneur.innerHTML = `
     <label>Nom</label><input id="im_nom" value="${esc(p.nom)}">
     <label>Modèle</label>
-    <select id="im_modele">${Object.entries(MODELES).map(([k, m]) =>
+    <select id="im_modele">${Object.entries(MODELES).filter(([k]) => roleOk(k)).map(([k, m]) =>
       `<option value="${k}" ${k === p.modele ? 'selected' : ''}>${esc(m.nom)}</option>`).join('')}</select>
     <p class="aide" id="im_aide"></p>
     <label>Adresse</label>
@@ -147,7 +159,7 @@ function editerImprimante(id, detectee = null) {
       <input id="im_pil_q" placeholder="Chercher un pilote : dymo 450, brother ql-700…">
       <select id="im_pil"><option value="${esc(p.pilote || '')}">${esc(p.pilote || 'IPP Everywhere (imprimantes réseau récentes)')}</option></select></div>
     <label class="coche"><input type="checkbox" id="im_air" ${p.airprint ? 'checked' : ''}> Partager en AirPrint</label>
-    <p><button class="btn" id="im_ok">${exist ? 'Enregistrer' : 'Ajouter'}</button></p>`);
+    <p><button class="btn" id="im_ok">${exist ? 'Enregistrer' : (o.texteOk || 'Ajouter')}</button></p>`;
 
   const majChamps = () => {
     const m = MODELES[$('#im_modele').value];
@@ -187,10 +199,11 @@ function editerImprimante(id, detectee = null) {
     try {
       const role = {};
       if (!exist && !CONFIG[m.role]) role[m.role] = '';      // le serveur choisira la première
-      await sauverConfig({ imprimantes: liste, ...role });
-      fermer('d_petit'); toast(`✅ « ${n.nom} » enregistrée`);
+      const j = await sauverConfig({ imprimantes: liste, ...role });
+      const cree = j.config.imprimantes.find(x => x.uri === n.uri && x.nom === n.nom.trim()) || n;
+      if (o.apres) o.apres(cree);
     } catch (e) { toast(e.message, false); }
   };
 }
 
-chargerConfig().catch(() => {});
+chargerConfig().then(c => { if (!c.bienvenue) ouvrirBienvenue(); }).catch(() => {});

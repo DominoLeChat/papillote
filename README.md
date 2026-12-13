@@ -31,9 +31,16 @@ volumes:
   papillote:
 ```
 
-Déployez, ouvrez `http://<serveur>:8080`, puis **⚙️ Réglages → ＋ Ajouter** : Papillote détecte les
-imprimantes branchées en USB, en série ou sur le réseau, propose le bon modèle, et une page de test
-confirme que tout marche. C'est tout : aucune variable d'environnement, aucun fichier à éditer.
+Déployez et ouvrez `http://<serveur>:8080`. Au premier démarrage, un **assistant** vous guide :
+il détecte les imprimantes branchées en USB, en série ou sur le réseau, propose le bon modèle, imprime
+une page de test, puis vous laisse choisir les fonctions voulues (photos, tickets à thème, AirPrint,
+météo, wifi, synchro Marmiton). C'est tout : aucune variable d'environnement, aucun fichier à éditer.
+
+| Bienvenue | Détection | Fonctions |
+|---|---|---|
+| <img src="docs/captures/bienvenue.png" alt="Assistant : bienvenue"> | <img src="docs/captures/bienvenue-tickets.png" alt="Assistant : imprimante à tickets"> | <img src="docs/captures/bienvenue-fonctions.png" alt="Assistant : fonctions"> |
+
+Tout reste modifiable ensuite dans **⚙️ Réglages**, où l'assistant peut aussi être relancé.
 
 > Image sans détourage IA, 10× plus légère : `ghcr.io/dominolechat/papillote:latest-lite`.
 

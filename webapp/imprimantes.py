@@ -67,7 +67,8 @@ CODEPAGES = {  # clé -> (encodage Python, n de ESC t n)
 
 DEFAUT = {"imprimantes": [], "ticket": "", "etiquette": "",
           "meteo_ville": "Paris", "wifi_ssid": "", "marmiton_sync_heures": 0,
-          "airprint": True}
+          "airprint": True, "bienvenue": False,
+          "onglets": {"images": True, "autres": True}}
 
 
 # ════════════════════════════════════════════════════════════ configuration
@@ -300,6 +301,8 @@ def _cmd(*a, timeout=30) -> subprocess.CompletedProcess:
 
 def appliquer_cups() -> list[str]:
     """Crée / met à jour une file CUPS par imprimante, supprime les anciennes."""
+    if os.environ.get("PAPILLOTE_CUPS", "1") != "1":
+        return []                                 # développement sans CUPS
     c = charger()
     msgs = []
     try:

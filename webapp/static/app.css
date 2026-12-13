@@ -291,3 +291,12 @@ header.haut .moi:hover { border-color: var(--accent); }
 .non-admin #bandeauConfig button { display: none !important; }
 .ligne-compte .btn.sec { border: 1px solid var(--bord); }
 .ligne-compte label.coche { display: inline-flex; align-items: center; gap: .4rem; margin: 0; }
+
+/* ---------- Mises à jour ---------- */
+nav.onglets > button.engrenage { position: relative; }
+.pastille { position: absolute; top: 8px; right: 10px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--accent2); box-shadow: 0 0 0 3px var(--fond); }
+nav.onglets > button.actif .pastille { background: #1b1006; box-shadow: 0 0 0 3px var(--accent); }
+.carte-maj { border: 1px solid #ff8a3d55; background: linear-gradient(135deg, #ff8a3d12, transparent 60%), var(--carte); }
+.carte-maj h2 { font-size: 1.05rem; }
+.nouveautes { margin: .4rem 0 .8rem; padding-left: 1.2rem; line-height: 1.6; font-size: .92rem; }

@@ -22,7 +22,7 @@
     <button data-tab="recettes" class="actif">🍳 Recettes</button>
     <button data-tab="images">🎨 Images</button>
     <button data-tab="autres">🧩 Autres</button>
-    <button data-tab="reglages" class="engrenage" title="Réglages">⚙️<span> Réglages</span></button>
+    <button data-tab="reglages" class="engrenage" title="Réglages">⚙️<span> Réglages</span><i class="pastille" id="pastilleMaj" hidden title="Mise à jour disponible"></i></button>
   </nav>
   <div class="bandeau" id="bandeauConfig" hidden>
     🖨 Aucune imprimante configurée pour l'instant.
@@ -141,6 +141,7 @@
 
   <!-- ═══════════ RÉGLAGES ═══════════ -->
   <section id="reglages" class="panneau">
+    <div class="carte carte-maj" id="carteMaj" hidden></div>
     <div class="carte">
       <div class="titre-section"><h2>🖨 Imprimantes</h2>
         <button class="btn" onclick="ajouterImprimante()">＋ Ajouter</button></div>

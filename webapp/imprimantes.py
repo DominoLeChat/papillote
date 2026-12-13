@@ -68,6 +68,7 @@ CODEPAGES = {  # clé -> (encodage Python, n de ESC t n)
 DEFAUT = {"imprimantes": [], "ticket": "", "etiquette": "",
           "meteo_ville": "Paris", "wifi_ssid": "", "marmiton_sync_heures": 0,
           "airprint": True, "bienvenue": False, "cache_vignettes_mo": 1024,
+          "verifier_majs": True, "maj_ignoree": "",
           "onglets": {"images": True, "autres": True}}
 
 

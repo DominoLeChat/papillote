@@ -130,4 +130,8 @@ async function supprimerCompte(id, nom) {
 
 /* Démarrage : configuration + compte, puis l'assistant au premier lancement (admin) */
 Promise.all([chargerConfig(), chargerMoi()])
-  .then(([c, moi]) => { if (!c.bienvenue && moi?.user?.admin) ouvrirBienvenue(); }).catch(() => {});
+  .then(([c, moi]) => {
+    if (!moi?.user?.admin) return;
+    chargerMaj();
+    if (!c.bienvenue) ouvrirBienvenue();
+  }).catch(() => {});

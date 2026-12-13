@@ -11,7 +11,7 @@ from flask import (Flask, request, render_template, jsonify, send_from_directory
 from werkzeug.middleware.proxy_fix import ProxyFix
 from PIL import Image, ImageOps
 import threading, queue as qmod
-import dither, tickets, imprimantes, comptes
+import dither, tickets, imprimantes, comptes, majs
 from plugins import charger_plugins
 import recettes
 
@@ -113,7 +113,7 @@ def creer_item(nom, original: bytes, ext, rendus: dict, params) -> dict:
 # ============================================================ ROUTES
 # ============================================================ CONNEXION
 PUBLIC = ("/connexion", "/api/connexion", "/api/premier-compte", "/api/sante", "/static/")
-ADMIN = ("/api/reglages", "/api/comptes")
+ADMIN = ("/api/reglages", "/api/comptes", "/api/majs")
 
 
 def _ip() -> str:
@@ -442,7 +442,8 @@ def api_reglages_enregistrer():
     d = request.get_json(force=True) or {}
     c = imprimantes.charger()
     for k in ("imprimantes", "ticket", "etiquette", "meteo_ville", "wifi_ssid",
-              "marmiton_sync_heures", "airprint", "bienvenue", "onglets", "cache_vignettes_mo"):
+              "marmiton_sync_heures", "airprint", "bienvenue", "onglets", "cache_vignettes_mo",
+              "verifier_majs", "maj_ignoree"):
         if k in d:
             c[k] = d[k]
     c = imprimantes.enregistrer(c)
@@ -452,6 +453,18 @@ def api_reglages_enregistrer():
         from recettes import recherche_web
         threading.Thread(target=recherche_web.ranger, daemon=True).start()
     return jsonify(ok=True, config=c, messages=msgs)
+
+# --- Mises à jour (discret : pastille + carte dans Réglages, admins seulement)
+@app.get("/api/majs")
+def api_majs():
+    return jsonify(ok=True, **majs.etat(), ignoree=imprimantes.charger().get("maj_ignoree", ""))
+
+@app.post("/api/majs/verifier")
+def api_majs_verifier():
+    majs.verifier(forcer=True)
+    return jsonify(ok=True, **majs.etat(), ignoree=imprimantes.charger().get("maj_ignoree", ""))
+
+threading.Thread(target=majs.boucle, daemon=True).start()
 
 @app.get("/api/reglages/detecter")
 def api_detecter():

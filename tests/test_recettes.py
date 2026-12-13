@@ -139,3 +139,14 @@ def test_cache_vignettes_limite_et_priorites(tmp_path, monkeypatch):
     restants = {f[:-4] for f in os.listdir(tmp_path)}
     assert recherche_web.cle(urls[0]) in restants and recherche_web.cle(urls[1]) in restants
     assert recherche_web.etat()["octets"] <= taille * 0.5
+
+
+def test_titre_ticket_double_hauteur_seulement():
+    r = {"titre": "Gratin dauphinois de la grand-mère", "ingredients": ["1 kg de pommes de terre"],
+         "etapes": ["Cuire"], "portions": 4}
+    blocs = impression.mise_en_page(r, impression.Options())
+    titre = next(b for b in blocs if b.texte == r["titre"])
+    assert titre.haut and not titre.double
+    flux = impression.escpos(blocs)
+    assert b"\x1d!\x01" in flux and b"\x1d!\x11" not in flux.split(b"Gratin")[0][-20:]
+    assert impression.apercu_png(blocs)[:4] == b"\x89PNG"

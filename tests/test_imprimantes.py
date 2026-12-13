@@ -90,3 +90,21 @@ def test_assistant_et_onglets():
     conf = c.post("/api/reglages", json={"bienvenue": True,
                                          "onglets": {"images": True, "autres": False}}).json["config"]
     assert conf["bienvenue"] is True and conf["onglets"]["autres"] is False
+
+
+def test_airprint_par_imprimante(monkeypatch):
+    import json
+    c = I.charger()
+    I.CONFIG.write_text(json.dumps({**c, "airprint": False, "wifi_ssid": "x", "imprimantes": [
+        {"nom": "Epson", "modele": "escpos-80", "uri": "socket://a:9100", "airprint": True}]}))
+    c = I.charger()
+    assert "airprint" not in c and "wifi_ssid" not in c
+    assert c["imprimantes"][0]["airprint"] is False           # ancien réglage global respecté
+    cmds = []
+    monkeypatch.setenv("PAPILLOTE_CUPS", "1")
+    monkeypatch.setattr(I, "_cmd", lambda *a, **k: cmds.append(a) or type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})())
+    c["imprimantes"][0]["airprint"] = True
+    I.enregistrer(c)
+    I.appliquer_cups()
+    assert any("printer-is-shared=true" in a for a in cmds)
+    assert ("cupsctl", "--share-printers") in cmds

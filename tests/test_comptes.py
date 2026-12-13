@@ -52,7 +52,7 @@ def test_anti_brute_force(client):
     assert r.status_code == 401 and "Trop d'essais" in r.json["error"]
 
 
-def test_csrf_et_roles_et_jetons(client):
+def test_csrf_et_roles(client):
     c = client
     _post(c, "/api/premier-compte", {"nom": "admin", "mdp": "bon-mot-de-passe"})
     # Requête d'écriture venue d'un autre site : refusée
@@ -68,13 +68,13 @@ def test_csrf_et_roles_et_jetons(client):
     assert c.get("/api/reglages").status_code == 200
     assert _post(c, "/api/reglages", {"meteo_ville": "Lyon"}).status_code == 403
     assert c.get("/api/comptes").status_code == 403
-    # Jeton d'accès (Home Assistant)
-    jeton = _post(c, "/api/moi/jetons", {"nom": "HA"}).json["jeton"]
+    # Plus de jetons ni de routes Home Assistant
+    assert c.post("/api/moi/jetons", json={}, headers={"Sec-Fetch-Site": "same-origin"}).status_code in (404, 405)
     _post(c, "/api/deconnexion")
     sans = c.__class__(c.application)
-    assert sans.get("/api/recettes").status_code == 401
-    assert sans.get("/api/recettes", headers={"Authorization": "Bearer " + jeton}).status_code == 200
-    assert sans.get("/api/recettes", headers={"Authorization": "Bearer pap_faux"}).status_code == 401
+    assert sans.get("/api/recettes", headers={"Authorization": "Bearer pap_x"}).status_code == 401
+    _post(c, "/api/connexion", {"nom": "admin", "mdp": "bon-mot-de-passe"})
+    assert _post(c, "/ticket/wifi", {}).status_code == 404
     # Le dernier administrateur ne peut pas disparaître
     import comptes
     with pytest.raises(comptes.ErreurCompte):

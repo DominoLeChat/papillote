@@ -106,12 +106,12 @@ function etapeFonctions() {
       <label class="coche"><input type="checkbox" id="bv_images" ${on.images !== false ? 'checked' : ''}> <span><b>🎨 Images</b><br>
         <small>Photos tramées avec détourage IA, galerie</small></span></label>
       <label class="coche"><input type="checkbox" id="bv_autres" ${on.autres !== false ? 'checked' : ''}> <span><b>🧩 Autres tickets</b><br>
-        <small>Météo, sudoku, labyrinthe, feuilles de score, ticket wifi…</small></span></label>
-      <label class="coche"><input type="checkbox" id="bv_air" ${c.airprint ? 'checked' : ''} ${c.imprimantes.length ? '' : 'disabled'}> <span><b>📲 AirPrint</b><br>
-        <small>Imprimer depuis l'iPhone, l'iPad et le Mac (étiquettes UPS, PDF…)</small></span></label>
+        <small>Météo, sudoku, labyrinthe, feuilles de score…</small></span></label>
+      ${c.imprimantes.length ? `<p class="aide" style="margin:.8rem 0 .2rem"><b>📲 AirPrint</b> : imprimantes visibles depuis l'iPhone, l'iPad et le Mac (étiquettes UPS, PDF…)</p>
+      ${c.imprimantes.map(p => `<label class="coche"><input type="checkbox" class="bv-air" value="${esc(p.id)}" ${p.airprint ? 'checked' : ''}>
+        <span>${p.role === 'ticket' ? '🧾' : '🏷'} ${esc(p.nom)}</span></label>`).join('')}` : ''}
       <div class="ligne2">
         <div><label>Ville pour la météo</label><input id="bv_ville" value="${esc(c.meteo_ville)}"></div>
-        <div><label>Réseau wifi invités</label><input id="bv_ssid" value="${esc(c.wifi_ssid)}" placeholder="facultatif"></div>
         <div><label>Synchro des favoris Marmiton</label><select id="bv_marmiton">
           ${[[0, 'Manuelle'], [24, 'Tous les jours'], [168, 'Toutes les semaines']]
             .map(([v, l]) => `<option value="${v}" ${+c.marmiton_sync_heures === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -127,8 +127,10 @@ function etapeFonctions() {
 
 async function sauverFonctions() {
   const d = { onglets: { images: $('#bv_images').checked, autres: $('#bv_autres').checked },
-    airprint: $('#bv_air').checked, meteo_ville: $('#bv_ville').value, wifi_ssid: $('#bv_ssid').value,
+    meteo_ville: $('#bv_ville').value,
     marmiton_sync_heures: +$('#bv_marmiton').value };
+  const air = new Set([...document.querySelectorAll('.bv-air:checked')].map(c => c.value));
+  if (CONFIG.imprimantes.length) d.imprimantes = CONFIG.imprimantes.map(p => ({ ...p, airprint: air.has(p.id) }));
   if ($('#bv_ticket')) d.ticket = $('#bv_ticket').value;
   if ($('#bv_etiq')) d.etiquette = $('#bv_etiq').value;
   try { await sauverConfig(d); aller(4); } catch (e) { toast(e.message, false); }
@@ -142,7 +144,7 @@ function etapeFin() {
       <div><b>🏷 Étiquettes</b><span>${e ? esc(e.nom) : 'Aucune imprimante (à ajouter dans Réglages)'}</span></div>
     </div>
     <p class="aide" style="text-align:center">Pour commencer, cherchez une recette et cliquez « 🌐 Sur le web ».<br>
-      ${c.airprint && c.imprimantes.length ? 'Sur l\'iPhone, vos imprimantes apparaissent dans <b>Partager → Imprimer</b>.<br>' : ''}
+      ${c.imprimantes.some(p => p.airprint) ? 'Sur l\'iPhone, vos imprimantes apparaissent dans <b>Partager → Imprimer</b>.<br>' : ''}
       Tout reste modifiable dans ⚙️ Réglages, et cet assistant peut y être relancé.</p>`,
     `<button class="btn sec" onclick="aller(3)">← Retour</button>
      <button class="btn" onclick="terminerBienvenue()">Commencer à cuisiner 🍳</button>`);

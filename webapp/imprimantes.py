@@ -66,8 +66,8 @@ CODEPAGES = {  # clé -> (encodage Python, n de ESC t n)
 }
 
 DEFAUT = {"imprimantes": [], "ticket": "", "etiquette": "",
-          "meteo_ville": "Paris", "wifi_ssid": "", "marmiton_sync_heures": 0,
-          "airprint": True, "bienvenue": False, "cache_vignettes_mo": 1024,
+          "meteo_ville": "Paris", "marmiton_sync_heures": 0,
+          "bienvenue": False, "cache_vignettes_mo": 1024,
           "verifier_majs": True, "maj_ignoree": "",
           "onglets": {"images": True, "autres": True}}
 
@@ -83,6 +83,12 @@ def charger() -> dict:
         c = json.loads(CONFIG.read_text())
     except (FileNotFoundError, json.JSONDecodeError):
         c = {}
+    # Ancien réglage global « AirPrint désactivé » : reporté sur chaque imprimante
+    if c.get("airprint") is False:
+        for p in c.get("imprimantes", []):
+            p["airprint"] = False
+    c.pop("airprint", None)
+    c.pop("wifi_ssid", None)
     return {**DEFAUT, **c}
 
 
@@ -320,7 +326,7 @@ def appliquer_cups() -> list[str]:
         voulues.add(q)
         args = ["lpadmin", "-p", q, "-E", "-v", p["uri"], "-D", p["nom"],
                 "-L", "Papillote", "-o", "printer-error-policy=retry-job",
-                "-o", f"printer-is-shared={'true' if (c['airprint'] and p['airprint']) else 'false'}"]
+                "-o", f"printer-is-shared={'true' if p['airprint'] else 'false'}"]
         if p["langage"] == "cups":
             args += ["-m", p["pilote"] or "everywhere"]
         else:
@@ -334,7 +340,9 @@ def appliquer_cups() -> list[str]:
         info = _cmd("lpstat", "-l", "-p", q).stdout
         if "Papillote" in info:                  # ne touche qu'à nos propres files
             _cmd("lpadmin", "-x", q)
-    _cmd("cupsctl", f"--{'' if c['airprint'] else 'no-'}share-printers")
+    # AirPrint se règle imprimante par imprimante ; le partage CUPS suit
+    partage = any(p["airprint"] and p["uri"] for p in c["imprimantes"])
+    _cmd("cupsctl", f"--{'' if partage else 'no-'}share-printers")
     return msgs
 
 

@@ -13,7 +13,6 @@ DB_PATH = DATA / "recettes.db"
 IMG_DIR = DATA / "recettes" / "img"
 
 _LOCK = threading.Lock()
-_CONN: sqlite3.Connection | None = None
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS recettes (
@@ -76,24 +75,29 @@ EDITABLES = {"titre", "description", "portions", "rendement", "prep_min",
 
 
 _INIT = threading.Lock()
+_LOCAL = threading.local()
+_SCHEMA_OK = False
 
 
 def conn() -> sqlite3.Connection:
-    """Connexion partagée, ouverte une seule fois même si plusieurs fils
-    (démarrage, synchro Marmiton, cache des vignettes) la demandent ensemble."""
-    global _CONN
-    if _CONN is not None:
-        return _CONN
+    """Une connexion par fil : le serveur web, la synchro Marmiton et le cache
+    des vignettes travaillent en parallèle sans se marcher dessus (WAL)."""
+    global _SCHEMA_OK
+    c = getattr(_LOCAL, "c", None)
+    if c is not None and getattr(_LOCAL, "chemin", None) == DB_PATH:
+        return c
     with _INIT:
-        if _CONN is None:
-            DATA.mkdir(parents=True, exist_ok=True)
-            IMG_DIR.mkdir(parents=True, exist_ok=True)
-            c = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=15)
-            c.row_factory = sqlite3.Row
+        DATA.mkdir(parents=True, exist_ok=True)
+        IMG_DIR.mkdir(parents=True, exist_ok=True)
+        c = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=15)
+        c.row_factory = sqlite3.Row
+        c.execute("PRAGMA busy_timeout=15000")
+        if not _SCHEMA_OK:
             c.execute("PRAGMA journal_mode=WAL")
             c.executescript(SCHEMA)
-            _CONN = c
-    return _CONN
+            _SCHEMA_OK = True
+    _LOCAL.c, _LOCAL.chemin = c, DB_PATH
+    return c
 
 
 def _ligne(r: sqlite3.Row | None) -> dict | None:

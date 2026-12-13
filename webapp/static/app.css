@@ -311,3 +311,4 @@ nav.onglets > button.actif .pastille { background: #1b1006; box-shadow: 0 0 0 3p
 .section-web h3 { flex-wrap: wrap; }
 .section-web h3 .retour { margin-left: auto; font-size: .82rem; }
 .vide-liste p .btn { margin: .3rem; }
+.imp .actions label.air { display: inline-flex; align-items: center; gap: .35rem; margin: 0 .3rem 0 0; font-size: .85rem; white-space: nowrap; }

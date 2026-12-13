@@ -7,6 +7,9 @@ set -e
 
 EPSON_BAUD="${EPSON_BAUD:-19200}"
 
+# --- Mot de passe de l'interface d'administration CUPS ----------------------
+echo "admin:${CUPS_ADMIN_PASSWORD:-print}" | chpasswd
+
 # --- Avahi : publication Bonjour/mDNS des files partagées (AirPrint) --------
 mkdir -p /var/run/dbus
 dbus-daemon --system 2>/dev/null || true

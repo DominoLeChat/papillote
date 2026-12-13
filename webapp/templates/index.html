@@ -33,7 +33,8 @@
   <section id="recettes" class="panneau actif">
     <div class="recherche">
       <div class="champ"><span class="loupe">🔎</span>
-        <input id="r_q" type="search" placeholder="Chercher une recette, un ingrédient…" autocomplete="off"></div>
+        <input id="r_q" type="search" placeholder="Chercher une recette, un ingrédient…" autocomplete="off">
+        <button class="effacer" id="r_effacer" hidden title="Effacer la recherche" aria-label="Effacer la recherche">✕</button></div>
       <button class="btn" id="r_web_btn" title="Chercher sur Marmiton, 750g, CuisineAZ…">🌐 Sur le web</button>
       <div class="menu-ajout" id="menuAjout">
         <button class="btn sec" onclick="this.parentElement.classList.toggle('ouvert')">＋</button>
@@ -66,7 +67,8 @@
     </div>
     <div class="grille-r" id="r_grille"></div>
     <div class="section-web" id="r_web" hidden>
-      <h3>🌐 Sur le web <span class="sources-bilan" id="r_web_bilan"></span></h3>
+      <h3>🌐 Sur le web <span class="sources-bilan" id="r_web_bilan"></span>
+        <button class="btn sec petit retour" onclick="revenirAuCarnet()">← Mon carnet</button></h3>
       <div class="grille-r" id="r_web_grille"></div>
     </div>
   </section>

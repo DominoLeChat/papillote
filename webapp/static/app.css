@@ -300,3 +300,14 @@ nav.onglets > button.actif .pastille { background: #1b1006; box-shadow: 0 0 0 3p
 .carte-maj { border: 1px solid #ff8a3d55; background: linear-gradient(135deg, #ff8a3d12, transparent 60%), var(--carte); }
 .carte-maj h2 { font-size: 1.05rem; }
 .nouveautes { margin: .4rem 0 .8rem; padding-left: 1.2rem; line-height: 1.6; font-size: .92rem; }
+
+/* ---------- Effacer la recherche / retour au carnet ---------- */
+.recherche input { padding-right: 2.6rem; }
+.recherche input::-webkit-search-cancel-button { display: none; }
+.recherche .effacer { position: absolute; right: .45rem; top: 50%; transform: translateY(-50%);
+  width: 1.9rem; height: 1.9rem; border-radius: 50%; border: 0; background: var(--carte2); color: var(--texte);
+  font-size: .9rem; cursor: pointer; display: grid; place-items: center; }
+.recherche .effacer[hidden] { display: none; }
+.section-web h3 { flex-wrap: wrap; }
+.section-web h3 .retour { margin-left: auto; font-size: .82rem; }
+.vide-liste p .btn { margin: .3rem; }

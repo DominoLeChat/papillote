@@ -102,7 +102,8 @@ function rendreBibliotheque() {
   } else {
     $('#r_grille').innerHTML = `<div class="vide-liste" style="grid-column:1/-1">
       Rien dans votre carnet${q ? ` pour « ${esc(q)} »` : ' avec ces filtres'}.
-      ${q ? `<p><button class="btn" onclick="chercherWeb()">🌐 Chercher « ${esc(q)} » sur le web</button></p>` : ''}</div>`;
+      <p>${q ? `<button class="btn" onclick="chercherWeb()">🌐 Chercher « ${esc(q)} » sur le web</button> ` : ''}
+        <button class="btn sec" onclick="revenirAuCarnet()">Voir tout mon carnet (${R.total})</button></p></div>`;
   }
 }
 
@@ -151,11 +152,21 @@ function observerVignettes() {
     VIGNETTES.obs.unobserve(e.target); VIGNETTES.file.push(e.target); pomperVignettes();
   }), { rootMargin: '300px' });
   document.querySelectorAll('#r_web_grille .carte-r[data-i]').forEach(c => VIGNETTES.obs.observe(c));
+  if (['note', 'rapide'].includes($('#f_tri').value)) chargerToutesVignettes();
+}
+/* Trier par note ou par temps demande les infos de tous les résultats, pas seulement des visibles */
+function chargerToutesVignettes() {
+  document.querySelectorAll('#r_web_grille .carte-r[data-i]').forEach(c => {
+    if (c.dataset.demandee) return;
+    VIGNETTES.obs?.unobserve(c); VIGNETTES.file.push(c);
+  });
+  pomperVignettes();
 }
 function pomperVignettes() {
   while (VIGNETTES.actifs < 4 && VIGNETTES.file.length) {
     const carte = VIGNETTES.file.shift(), r = R.web[carte.dataset.i];
-    if (!r) continue;
+    if (!r || carte.dataset.demandee) continue;
+    carte.dataset.demandee = 1;
     VIGNETTES.actifs++;
     api('/api/recettes/web/infos?' + new URLSearchParams({ url: r.url, image: r.image || '' }))
       .then(j => remplirCarteWeb(carte, r, j)).catch(() => remplirCarteWeb(carte, r, {}))
@@ -172,6 +183,7 @@ function remplirCarteWeb(carte, r, j) {
     img.src = '/recettes/vignettes/' + j.image;
   } else photo.textContent = '🍽';
   Object.assign(r, { total_min: j.total_min, note_web: j.note });
+  if (['note', 'rapide'].includes($('#f_tri').value)) trierWebPlusTard();
   carte.querySelector('.meta').innerHTML = [
     j.note ? `<span title="${j.avis || 0} avis">★ ${Number(j.note).toFixed(1)}${j.avis ? ` (${j.avis})` : ''}</span>` : '',
     j.total_min ? `<span>⏱ ${duree(j.total_min)}</span>` : ''].join('');
@@ -491,7 +503,42 @@ async function suivreSynchro() {
   $('#mm_sync').disabled = false; chargerFacettes(); chargerRecettes();
 }
 
+/* Retour au carnet complet : recherche, filtres et résultats web effacés */
+function revenirAuCarnet() {
+  $('#r_q').value = ''; $('#r_effacer').hidden = true;
+  R.favoris = false; $('#f_favoris').classList.remove('actif');
+  FILTRES.filter(f => f !== 'tri').forEach(f => {
+    const el = $('#f_' + f); el.value = el.options[0].value; el.classList.remove('actif');
+  });
+  if ($('#f_tri').value === 'pertinence') $('#f_tri').value = 'recent';
+  $('#r_web').hidden = true; R.web = [];
+  chargerRecettes();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+/* Tri des résultats web selon le tri choisi (note du site, temps, nom) */
+function trierWeb() {
+  const grille = $('#r_web_grille'), tri = $('#f_tri').value;
+  if ($('#r_web').hidden || !R.web?.length) return;
+  const cle = {
+    note: r => -(r.note_web || 0),
+    rapide: r => r.total_min || 1e9,
+    nom: r => (r.titre || '').toLocaleLowerCase('fr'),
+  }[tri] || (() => 0);
+  [...grille.querySelectorAll('.carte-r[data-i]')]
+    .map(c => ({ c, r: R.web[c.dataset.i], i: +c.dataset.i }))
+    .sort((a, b) => { const x = cle(a.r), y = cle(b.r); return x < y ? -1 : x > y ? 1 : a.i - b.i; })
+    .forEach(({ c }) => grille.appendChild(c));
+}
+const trierWebPlusTard = debounce(trierWeb, 400);
+
 /* ---------- Branchements ---------- */
+$('#r_effacer').onclick = () => {
+  $('#r_q').value = ''; $('#r_effacer').hidden = true;
+  if ($('#f_tri').value === 'pertinence') $('#f_tri').value = 'recent';
+  $('#r_web').hidden = true; R.web = []; chargerRecettes();
+};
+$('#r_q').addEventListener('input', () => $('#r_effacer').hidden = !$('#r_q').value);
 $('#r_q').oninput = debounce(() => {
   if ($('#r_q').value.trim() && $('#f_tri').value === 'recent') $('#f_tri').value = 'pertinence';
   if (!$('#r_q').value.trim() && $('#f_tri').value === 'pertinence') $('#f_tri').value = 'recent';
@@ -503,6 +550,7 @@ $('#f_favoris').onclick = () => { R.favoris = !R.favoris; $('#f_favoris').classL
 FILTRES.forEach(f => $('#f_' + f).onchange = () => {
   $('#f_' + f).classList.toggle('actif', !!$('#f_' + f).value && $('#f_' + f).value !== '0' && f !== 'tri');
   chargerRecettes();
+  if (f === 'tri') { if (['note', 'rapide'].includes($('#f_tri').value)) chargerToutesVignettes(); trierWeb(); }
 });
 document.addEventListener('click', e => { if (!e.target.closest('#menuAjout')) $('#menuAjout').classList.remove('ouvert'); });
 window.addEventListener('hashchange', () => {

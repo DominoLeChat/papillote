@@ -75,16 +75,24 @@ EDITABLES = {"titre", "description", "portions", "rendement", "prep_min",
              "cuisine", "tags", "favori", "note", "commentaire", "image_url"}
 
 
+_INIT = threading.Lock()
+
+
 def conn() -> sqlite3.Connection:
+    """Connexion partagée, ouverte une seule fois même si plusieurs fils
+    (démarrage, synchro Marmiton, cache des vignettes) la demandent ensemble."""
     global _CONN
-    if _CONN is None:
-        DATA.mkdir(parents=True, exist_ok=True)
-        IMG_DIR.mkdir(parents=True, exist_ok=True)
-        c = sqlite3.connect(DB_PATH, check_same_thread=False)
-        c.row_factory = sqlite3.Row
-        c.execute("PRAGMA journal_mode=WAL")
-        c.executescript(SCHEMA)
-        _CONN = c
+    if _CONN is not None:
+        return _CONN
+    with _INIT:
+        if _CONN is None:
+            DATA.mkdir(parents=True, exist_ok=True)
+            IMG_DIR.mkdir(parents=True, exist_ok=True)
+            c = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=15)
+            c.row_factory = sqlite3.Row
+            c.execute("PRAGMA journal_mode=WAL")
+            c.executescript(SCHEMA)
+            _CONN = c
     return _CONN
 
 

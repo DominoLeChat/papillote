@@ -52,7 +52,7 @@ select.puce { appearance: none; padding-right: 1.6rem;
 .carte-r .photo.chargement { background-image: linear-gradient(100deg, var(--carte2) 30%, #ffffff10 50%, var(--carte2) 70%);
   background-size: 300% 100%; animation: reflet 1.4s linear infinite; }
 @keyframes reflet { from { background-position: 100% 0; } to { background-position: -50% 0; } }
-.carte-r .photo.ok { animation: apparait .3s ease; }
+.carte-r .photo.chargee { animation: apparait .3s ease; }
 @keyframes apparait { from { opacity: .3; } }
 .carte-r .corps { padding: .7rem .8rem .8rem; display: flex; flex-direction: column; gap: .3rem; flex: 1; }
 .carte-r .titre { font-weight: 600; line-height: 1.25; display: -webkit-box;
@@ -312,3 +312,21 @@ nav.onglets > button.actif .pastille { background: #1b1006; box-shadow: 0 0 0 3p
 .section-web h3 .retour { margin-left: auto; font-size: .82rem; }
 .vide-liste p .btn { margin: .3rem; }
 .imp .actions label.air { display: inline-flex; align-items: center; gap: .35rem; margin: 0 .3rem 0 0; font-size: .85rem; white-space: nowrap; }
+
+/* ---------- Grille sur mobile : 2 ou 3 recettes par ligne selon la largeur ---------- */
+@media (max-width: 760px) {
+  .grille-r { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; }
+  .carte-r .corps { padding: .5rem .55rem .6rem; gap: .2rem; }
+  .carte-r .titre { font-size: .86rem; line-height: 1.2; }
+  .carte-r .meta { font-size: .7rem; gap: .4rem; }
+  .carte-r .etoiles { font-size: .75rem; letter-spacing: 0; }
+  .carte-r .badge { font-size: .62rem; top: .35rem; left: .35rem; padding: .1rem .35rem; }
+  .carte-r .photo { font-size: 2rem; }
+  .coeur { width: 30px; height: 30px; font-size: .9rem; top: .35rem; right: .35rem; }
+  .carte-r .actions-web { gap: .3rem; padding: 0 .55rem .55rem; }
+  .carte-r .actions-web .btn { padding: .4rem .2rem; font-size: .8rem; }
+  .carte-r .actions-web .lib { display: none; }
+}
+@media (max-width: 520px) {
+  .grille-r { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

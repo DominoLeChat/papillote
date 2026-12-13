@@ -133,8 +133,8 @@ async function chercherWeb() {
         <span class="badge">${esc(r.source)}</span>
         <div class="corps"><div class="titre">${esc(r.titre)}</div><div class="meta"></div></div>
         <div class="actions-web" onclick="event.stopPropagation()">
-          ${r.id ? `<button class="btn sec" onclick="ouvrirFiche(${r.id})">✔ Dans le carnet</button>`
-                 : `<button class="btn sec" onclick="ajouterWeb(${i}, this)">＋ Carnet</button>`}
+          ${r.id ? `<button class="btn sec" onclick="ouvrirFiche(${r.id})">✔<span class="lib"> Dans le carnet</span></button>`
+                 : `<button class="btn sec" onclick="ajouterWeb(${i}, this)" title="Ajouter au carnet">＋<span class="lib"> Carnet</span></button>`}
           <button class="btn" onclick="imprimerWeb(${i}, this)">🖨</button>
         </div>
       </div>`).join('') || '<div class="vide-liste" style="grid-column:1/-1">Aucun résultat sur les sites de recettes.</div>';
@@ -178,7 +178,7 @@ function remplirCarteWeb(carte, r, j) {
   photo.classList.remove('chargement');
   if (j.image) {
     const img = new Image();
-    img.onload = () => { r.vignette = img.src; photo.style.backgroundImage = `url('${img.src}')`; photo.classList.add('ok'); };
+    img.onload = () => { r.vignette = img.src; photo.style.backgroundImage = `url('${img.src}')`; photo.classList.add('chargee'); };
     img.onerror = () => { photo.textContent = '🍽'; };
     img.src = '/recettes/vignettes/' + j.image;
   } else photo.textContent = '🍽';
@@ -195,7 +195,7 @@ async function ajouterWeb(i, btn) {
   try {
     const j = await api('/api/recettes/import', { method: 'POST', json: { url: r.url } });
     r.id = j.recette.id;
-    btn.outerHTML = `<button class="btn sec" onclick="ouvrirFiche(${r.id})">✔ Dans le carnet</button>`;
+    btn.outerHTML = `<button class="btn sec" onclick="ouvrirFiche(${r.id})">✔<span class="lib"> Dans le carnet</span></button>`;
     toast(`« ${j.recette.titre} » ajoutée au carnet`);
     chargerFacettes(); chargerRecettes();
   } catch (e) { btn.disabled = false; btn.textContent = '＋ Carnet'; toast(e.message, false); }

@@ -181,6 +181,9 @@ Le cookie reste sur votre serveur, dans `recettes.db`.
 ## Mettre à jour, sauvegarder, migrer
 
 - **Mettre à jour** : redéployez la stack (Dockhand : *Pull & redeploy*). Les images sont reconstruites à chaque modification.
+  Papillote vérifie toutes les 12 h s'il existe une version plus récente. Si c'est le cas, une pastille discrète
+  apparaît sur ⚙️ Réglages, avec la liste des nouveautés. Seuls les administrateurs la voient, et elle se désactive
+  dans les préférences. La vérification passe par l'API publique de GitHub et n'envoie aucune donnée.
 - **Sauvegarder** : tout est dans le volume `papillote` (carnet de recettes, photos, galerie, réglages, file CUPS).
   Le carnet s'exporte aussi en JSON depuis le menu ＋ de l'onglet Recettes.
 - **Vous venez de l'ancienne version (deux conteneurs)** ? Remplacez `papillote:/data` par le chemin de votre

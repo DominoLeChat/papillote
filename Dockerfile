@@ -31,6 +31,10 @@ RUN chmod 755 /usr/lib/cups/filter/papillote-filtre /entrypoint.sh \
 
 ENV DATA_DIR=/data PORT=8080 PYTHONUNBUFFERED=1 U2NET_HOME=/data/models \
     PAPILLOTE_PPD_DIR=/data/ppd
+# Version de l'image (commit), pour la recherche de mises à jour
+ARG PAPILLOTE_VERSION=""
+ARG PAPILLOTE_DATE=""
+ENV PAPILLOTE_VERSION=${PAPILLOTE_VERSION} PAPILLOTE_DATE=${PAPILLOTE_DATE}
 VOLUME /data
 EXPOSE 8080 631
 HEALTHCHECK --interval=1m --timeout=5s CMD python -c "import urllib.request,os;urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"8080\")}/api/sante',timeout=4)"

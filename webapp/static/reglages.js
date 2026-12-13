@@ -62,15 +62,20 @@ async function chargerReglages() {
     </div>
     <label class="coche"><input type="checkbox" id="pr_airprint" ${c.airprint ? 'checked' : ''}>
       Partager les imprimantes en AirPrint (iPhone, iPad, Mac)</label>
+    <label class="coche"><input type="checkbox" id="pr_majs" ${c.verifier_majs !== false ? 'checked' : ''}>
+      Rechercher les mises à jour de Papillote</label>
+    <p class="aide" id="pr_version"></p>
     <p><button class="btn" id="pr_ok">Enregistrer</button> <span class="aide" id="pr_msg"></span></p>`;
   $('#pr_ok').onclick = async () => {
     await sauverConfig({ ticket: $('#pr_ticket').value, etiquette: $('#pr_etiquette').value,
       meteo_ville: $('#pr_ville').value, wifi_ssid: $('#pr_ssid').value,
       marmiton_sync_heures: +$('#pr_marmiton').value, airprint: $('#pr_airprint').checked,
-      cache_vignettes_mo: +$('#pr_cache').value });
+      cache_vignettes_mo: +$('#pr_cache').value, verifier_majs: $('#pr_majs').checked });
+    chargerMaj();
     $('#pr_msg').textContent = '✅ Enregistré';
   };
   afficherCache().catch(() => {});
+  if (MAJ) afficherVersion();
 }
 
 function tailleLisible(o) {
@@ -227,4 +232,36 @@ function formulaireImprimante(conteneur, exist, detectee, o = {}) {
       if (o.apres) o.apres(cree);
     } catch (e) { toast(e.message, false); }
   };
+}
+
+/* ---------- Mises à jour (discret : pastille sur ⚙️ et carte dans Réglages) ---------- */
+let MAJ = null;
+async function chargerMaj(j) {
+  try { MAJ = j || await api('/api/majs'); } catch { return; }
+  const nouvelle = MAJ.active && MAJ.disponible && MAJ.derniere !== MAJ.ignoree;
+  $('#pastilleMaj').hidden = !nouvelle;
+  const z = $('#carteMaj');
+  z.hidden = !nouvelle;
+  if (nouvelle) z.innerHTML = `
+    <div class="titre-section"><h2>🎁 Nouvelle version de Papillote</h2>
+      <button class="lien" onclick="ignorerMaj()">Ignorer cette version</button></div>
+    <p class="aide">${MAJ.nombre} nouveauté${MAJ.nombre > 1 ? 's' : ''} depuis votre version (${esc(MAJ.version)}) :</p>
+    <ul class="nouveautes">${MAJ.nouveautes.map(n => `<li>${esc(n)}</li>`).join('')}
+      ${MAJ.nombre > MAJ.nouveautes.length ? `<li>… <a href="https://github.com/${esc(MAJ.depot)}/commits/main" target="_blank" rel="noopener">et le reste</a></li>` : ''}</ul>
+    <p class="aide">Pour l'installer : dans Dockhand, <strong>Pull &amp; redeploy</strong> sur la stack
+      (ou <code>docker compose pull &amp;&amp; docker compose up -d</code>). Vos recettes, photos et réglages sont conservés.</p>`;
+  afficherVersion();
+}
+function afficherVersion() {
+  const el = $('#pr_version'); if (!el || !MAJ) return;
+  const etat = !MAJ.active ? '' : MAJ.erreur ? ` · ${esc(MAJ.erreur)}`
+    : MAJ.disponible ? ' · une mise à jour est disponible' : MAJ.verifie_le ? ' · à jour' : '';
+  el.innerHTML = `Version ${esc(MAJ.version)}${etat}
+    ${MAJ.active && MAJ.version !== 'dev' ? '· <button class="lien" id="pr_verifier">Vérifier maintenant</button>' : ''}`;
+  const b = $('#pr_verifier');
+  if (b) b.onclick = async () => { b.textContent = 'Vérification…'; chargerMaj(await api('/api/majs/verifier', { method: 'POST' })); };
+}
+async function ignorerMaj() {
+  await api('/api/reglages', { method: 'POST', json: { maj_ignoree: MAJ.derniere } });
+  chargerMaj();
 }

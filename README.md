@@ -74,7 +74,11 @@ Tout reste modifiable ensuite dans **⚙️ Réglages**, où l'assistant peut au
 ### 🎨 Onglet Images
 
 Glisser des photos, détourage IA (rembg), tramage Atkinson ou Floyd-Steinberg calibré pour le papier
-thermique, galerie, impression au point près sur n'importe quelle imprimante configurée, au bon format.
+thermique, galerie, impression au point près. Pas besoin de choisir l'imprimante avant : chaque photo est
+préparée d'un coup pour toutes vos imprimantes (rouleau de tickets, étiquettes…), chacune à son format
+et avec ses propres réglages. Une petite barre propose ensuite d'imprimer, sur l'imprimante de votre choix.
+
+<img src="docs/captures/images-versions.png" alt="Une version par imprimante" width="700">
 
 <img src="docs/captures/images.png" alt="Studio d'images" width="700">
 

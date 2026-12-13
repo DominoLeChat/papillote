@@ -29,8 +29,10 @@ async function lancerJob(f) {
 
   const fd = new FormData();
   fd.append('file', f);
-  ['printer','dither','fond','force_fond','nettete','gamma','hauteur_mm']
-    .forEach(k => fd.append(k, $('#p_' + k).value));
+  ['dither','fond','force_fond','hauteur_mm'].forEach(k => fd.append(k, $('#p_' + k).value));
+  // Netteté et gamma : seulement si on les a réglés, sinon chaque imprimante a les siens
+  ['nettete','gamma'].forEach(k => { if ($('#p_' + k).dataset.touche) fd.append(k, $('#p_' + k).value); });
+  fd.append('printers', [...document.querySelectorAll('#p_cibles input:checked')].map(c => c.value).join(','));
   if (!$('#p_ia').checked) fd.append('sans_ia', '1');
 
   try {
@@ -51,47 +53,91 @@ async function lancerJob(f) {
   }
 }
 
+const nomImp = id => (CONFIG?.imprimantes || []).find(p => p.id === id)?.nom || id;
+const iconeImp = id => (CONFIG?.imprimantes || []).find(p => p.id === id)?.role === 'ticket' ? '🧾' : '🏷';
+const ITEMS = {};                       // id -> élément (studio + galerie)
+
+/* Bascule d'aperçu entre les versions d'un élément */
+function puceVersions(item, cible) {
+  if (item.versions.length < 2) return '';
+  return `<div class="versions">${item.versions.map((v, k) => `
+    <button class="${k ? '' : 'actif'}" data-k="${k}"
+      onclick="event.stopPropagation(); montrerVersion('${item.id}', ${k}, this, '${cible}')">${iconeImp(v.printer)} ${esc(nomImp(v.printer))}</button>`).join('')}</div>`;
+}
+function montrerVersion(id, k, btn, cible) {
+  const v = ITEMS[id].versions[k], bloc = btn.closest(cible);
+  bloc.querySelectorAll('.versions button').forEach(b => b.classList.toggle('actif', b === btn));
+  const img = bloc.querySelector('img'); img.src = '/gallery/' + v.fichier; img.dataset.k = k;
+  const dl = bloc.querySelector('a[download]'); if (dl) dl.href = '/gallery/' + v.fichier;
+  const t = bloc.querySelector('.taille'); if (t) t.textContent = `${v.w}×${v.h}`;
+}
+
+/* Proposition d'impression discrète, sous l'image tramée */
+function propositionImpression(item) {
+  return `<div class="proposer">
+    <span>Imprimer ?</span>
+    ${item.versions.map(v => `<button class="btn sec" onclick="imprimerItem('${item.id}', this, '${esc(v.printer)}')">
+      ${iconeImp(v.printer)} ${esc(nomImp(v.printer))}</button>`).join('')}
+    <button class="lien" onclick="this.parentElement.remove()">Plus tard</button>
+  </div>`;
+}
+
 function terminerJob(carte, item) {
-  carte.querySelector('img').src = `/gallery/${item.id}_dith.png`;
-  carte.querySelector('.etape').textContent =
-    `✅ ${item.w}×${item.h}px — ${item.printer}`;
-  carte.querySelector('.boutons').innerHTML = `
-    <button class="btn" style="padding:.4rem .8rem"
-            onclick="imprimerItem('${item.id}', this)">🖨</button>
-    <a class="btn sec" style="padding:.4rem .8rem; text-decoration:none"
-       href="/gallery/${item.id}_dith.png" download>⬇️</a>`;
+  ITEMS[item.id] = item;
+  const v0 = item.versions[0];
+  carte.querySelector('img').src = '/gallery/' + v0.fichier;
+  carte.querySelector('.barre').remove();
+  carte.querySelector('.etape').innerHTML =
+    `✅ ${item.versions.length > 1 ? item.versions.length + ' versions' : esc(nomImp(v0.printer))}
+     · <span class="taille">${v0.w}×${v0.h}</span>
+     · <a download href="/gallery/${v0.fichier}">télécharger</a>`;
+  carte.querySelector('.boutons').innerHTML = puceVersions(item, '.job-card') + propositionImpression(item);
   sessionIds.push(item.id);
-  // Grille des résultats en bas
   $('#zoneResultats').style.display = 'block';
   $('#resultats').insertAdjacentHTML('afterbegin', `
     <div class="vignette">
-      <img src="/gallery/${item.id}_dith.png" loading="lazy">
-      <div class="infos">${item.name}</div>
-      <div class="actions">
-        <button onclick="imprimerItem('${item.id}', this)">🖨</button>
-        <button onclick="location.href='/gallery/${item.id}_dith.png'">⬇️</button>
+      <img src="/gallery/${v0.fichier}" loading="lazy">
+      <div class="infos">${esc(item.name)}</div>
+      ${puceVersions(item, '.vignette')}
+      <div class="actions">${boutonsImpression(item)}
+        <a download href="/gallery/${v0.fichier}"><button>⬇️</button></a>
       </div>
     </div>`);
+  majToutImprimer();
 }
 
-async function toutImprimer(btn) {
-  if (!sessionIds.length) return;
+function boutonsImpression(item) {
+  return item.versions.map(v => `<button title="Imprimer sur ${esc(nomImp(v.printer))}"
+    onclick="imprimerItem('${item.id}', this, '${esc(v.printer)}')">🖨${item.versions.length > 1 ? ' ' + iconeImp(v.printer) : ''}</button>`).join('');
+}
+
+function majToutImprimer() {
+  const zone = $('#toutImprimer'); if (!zone) return;
+  const imps = (CONFIG?.imprimantes || []).filter(p =>
+    sessionIds.some(id => ITEMS[id]?.versions.some(v => v.printer === p.id)));
+  zone.innerHTML = imps.map(p => `<button class="btn" onclick="toutImprimer(this, '${esc(p.id)}')">
+    🖨 Tout imprimer${imps.length > 1 ? ' sur ' + esc(p.nom) : ''}</button>`).join(' ');
+}
+
+async function toutImprimer(btn, printer) {
+  const ids = sessionIds.filter(id => ITEMS[id]?.versions.some(v => v.printer === printer));
+  if (!ids.length) return;
+  const txt = btn.textContent;
   btn.disabled = true; btn.textContent = '⏳ Impression…';
   const r = await (await fetch('/api/print-batch', { method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ids: sessionIds }) })).json();
+    body: JSON.stringify({ ids, printer }) })).json();
   btn.disabled = false;
-  btn.textContent = r.ok ? '✅ Tout est parti !' : '⚠️ Erreurs (voir galerie)';
-  setTimeout(() => btn.textContent = '🖨 Tout imprimer', 4000);
+  btn.textContent = r.ok ? '✅ Tout est parti !' : '⚠️ ' + (r.resultats.find(x => !x.ok)?.error || 'Erreurs');
+  setTimeout(() => btn.textContent = txt, 4000);
 }
 
 /* ═══════════ GALERIE ═══════════ */
 let filtreCourant = 'all', itemsGalerie = [];
 function brancherFiltresGalerie() {
-  const imps = (CONFIG?.imprimantes || []);
-  const presents = new Set(itemsGalerie.map(i => i.printer));
+  const presents = new Set(itemsGalerie.flatMap(i => i.versions.map(v => v.printer)));
   $('#filtresGalerie').innerHTML = `<button data-f="all">Toutes</button>` +
-    [...presents].map(id => `<button data-f="${esc(id)}">${esc(imps.find(p => p.id === id)?.nom || id)}</button>`).join('');
+    [...presents].map(id => `<button data-f="${esc(id)}">${esc(nomImp(id))}</button>`).join('');
   document.querySelectorAll('#filtresGalerie button').forEach(b => {
     b.classList.toggle('actif', b.dataset.f === filtreCourant);
     b.onclick = () => { filtreCourant = b.dataset.f; brancherFiltresGalerie(); rendreGalerie(); };
@@ -100,25 +146,34 @@ function brancherFiltresGalerie() {
 
 async function chargerGalerie() {
   itemsGalerie = (await (await fetch('/api/gallery')).json()).items;
+  itemsGalerie.forEach(i => ITEMS[i.id] = i);
   brancherFiltresGalerie(); rendreGalerie();
 }
 function rendreGalerie() {
-  const items = itemsGalerie.filter(i => filtreCourant === 'all' || i.printer === filtreCourant);
-  const nomImp = id => (CONFIG?.imprimantes || []).find(p => p.id === id)?.nom || id;
-  $('#grille').innerHTML = items.map(i => `
+  const items = itemsGalerie.filter(i => filtreCourant === 'all' || i.versions.some(v => v.printer === filtreCourant));
+  $('#grille').innerHTML = items.map(i => {
+    const k = Math.max(0, i.versions.findIndex(v => v.printer === filtreCourant)), v = i.versions[k];
+    return `
     <div class="vignette" id="v_${i.id}">
       <input type="checkbox" value="${i.id}" onchange="majSelection()">
-      <img src="/gallery/${i.id}_dith.png" loading="lazy"
-           onclick="this.src = this.src.includes('_dith') ? '/gallery/${i.id}_orig${i.ext}' : '/gallery/${i.id}_dith.png'"
-           title="Cliquer : original / tramé">
-      <div class="infos">${esc(i.name)}<br>${i.date} — ${esc(nomImp(i.printer))} ${i.w}×${i.h}</div>
-      <div class="actions">
-        <button onclick="imprimerItem('${i.id}', this)">🖨</button>
-        <button onclick="location.href='/gallery/${i.id}_dith.png'">⬇️</button>
+      <img src="/gallery/${v.fichier}" data-k="${k}" loading="lazy"
+           onclick="basculerOriginal(this, '${i.id}')" title="Cliquer : original / tramé">
+      <div class="infos">${esc(i.name)}<br>${i.date} · <span class="taille">${v.w}×${v.h}</span></div>
+      ${puceVersions(i, '.vignette')}
+      <div class="actions">${boutonsImpression(i)}
+        <a download href="/gallery/${v.fichier}"><button>⬇️</button></a>
         <button onclick="supprimer('${i.id}')">🗑</button>
       </div>
-    </div>`).join('') || '<p>Aucune image dans cette catégorie.</p>';
+    </div>`; }).join('') || '<p>Aucune image dans cette catégorie.</p>';
+  if (filtreCourant !== 'all') items.forEach(i => {
+    const k = i.versions.findIndex(v => v.printer === filtreCourant);
+    document.querySelectorAll(`#v_${i.id} .versions button`).forEach(b => b.classList.toggle('actif', +b.dataset.k === k));
+  });
   majSelection();
+}
+function basculerOriginal(img, id) {
+  const i = ITEMS[id], v = i.versions[+img.dataset.k || 0];
+  img.src = img.src.includes('_orig') ? '/gallery/' + v.fichier : `/gallery/${id}_orig${i.ext}`;
 }
 function selection() {
   return [...document.querySelectorAll('#grille input:checked')].map(c => c.value);
@@ -130,18 +185,26 @@ function majSelection() {
 }
 async function imprimerSelection(btn) {
   btn.disabled = true; btn.textContent = '⏳…';
+  const printer = filtreCourant !== 'all' ? filtreCourant : '';
   const r = await (await fetch('/api/print-batch', { method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ids: selection() }) })).json();
+    body: JSON.stringify({ ids: selection(), printer }) })).json();
   btn.disabled = false;
   btn.textContent = r.ok ? '✅ Envoyé !' : '⚠️ Erreurs';
   setTimeout(() => btn.textContent = '🖨 Imprimer la sélection', 3000);
 }
-async function imprimerItem(id, btn) {
-  btn.disabled = true;
-  const r = await (await fetch(`/api/item/${id}/print`, { method: 'POST' })).json();
-  btn.disabled = false; btn.textContent = r.ok ? '✅' : '❌';
-  setTimeout(() => btn.textContent = '🖨', 2500);
+async function imprimerItem(id, btn, printer = '') {
+  const txt = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>';
+  const r = await (await fetch(`/api/item/${id}/print`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ printer }) })).json();
+  btn.disabled = false;
+  const zone = btn.closest('.proposer');
+  if (zone && r.ok) { zone.innerHTML = `<span>✅ Envoyée sur ${esc(nomImp(r.printer))}</span>
+    <button class="lien" onclick="this.parentElement.replaceWith(document.createRange().createContextualFragment(propositionImpression(ITEMS['${id}'])))">Imprimer encore</button>`; return; }
+  btn.innerHTML = r.ok ? '✅' : '❌';
+  if (!r.ok) toast(r.error, false);
+  setTimeout(() => btn.innerHTML = txt, 2500);
 }
 async function supprimer(id) {
   if (!confirm('Supprimer cette image ?')) return;

@@ -31,7 +31,7 @@ volumes:
   papillote:
 ```
 
-Déployez et ouvrez `http://<serveur>:8080`. Au premier démarrage, un **assistant** vous guide :
+Déployez et ouvrez `http://<serveur>:8080`. Créez d'abord le **compte administrateur**, puis un **assistant** vous guide :
 il détecte les imprimantes branchées en USB, en série ou sur le réseau, propose le bon modèle, imprime
 une page de test, puis vous laisse choisir les fonctions voulues (photos, tickets à thème, AirPrint,
 météo, wifi, synchro Marmiton). C'est tout : aucune variable d'environnement, aucun fichier à éditer.
@@ -85,9 +85,43 @@ et avec ses propres réglages. Une petite barre propose ensuite d'imprimer, sur 
 ### 🧩 Onglet Autres
 
 Les tickets à thème : météo (Météo-France), sudoku, labyrinthe, morpion, feuille de score, citation, bande dessinée.
-Ils s'adaptent à la largeur du rouleau (58 ou 80 mm). Plus les routes `/ticket/wifi` et `/ticket/log` pour Home Assistant.
+Ils s'adaptent à la largeur du rouleau (58 ou 80 mm). Plus les routes `/ticket/wifi` et `/ticket/log` pour Home Assistant
+(avec un jeton d'accès, voir plus bas).
 
 <img src="docs/captures/autres.png" alt="Autres tickets" width="700">
+
+## Comptes et accès depuis Internet
+
+Papillote demande toujours une connexion. Le premier visiteur crée le compte administrateur : faites-le dès
+le déploiement. Il peut ensuite ajouter d'autres comptes dans **⚙️ Réglages → Comptes**. Les comptes simples
+ont accès aux recettes, aux images et aux tickets. Les administrateurs gèrent aussi les imprimantes, les
+réglages et les comptes. Le carnet de recettes est commun à toute la maison.
+
+<img src="docs/captures/premier-compte.png" alt="Création du compte administrateur" width="380">
+
+Pour y accéder depuis l'extérieur, mettez Papillote derrière le reverse proxy de votre choix (Cloudflare Tunnel,
+Caddy, Traefik, Nginx Proxy Manager…). Il n'y a rien à régler côté Papillote, qui reconnaît le HTTPS du proxy.
+
+Ce qui protège la connexion :
+- mots de passe hachés en scrypt ;
+- sessions aléatoires de 256 bits dans un cookie `HttpOnly`, `SameSite=Lax`, et `Secure` en HTTPS ;
+- blocage de 15 minutes après 5 échecs ;
+- requêtes venues d'autres sites refusées ;
+- un changement de mot de passe déconnecte tous les autres appareils.
+
+Dans **Mon compte**, chacun voit ses appareils connectés et peut créer des **jetons d'accès** pour les
+automatisations. Exemple pour Home Assistant :
+
+```yaml
+rest_command:
+  ticket_wifi:
+    url: http://<serveur>:8080/ticket/wifi
+    method: POST
+    headers:
+      Authorization: "Bearer pap_…"
+```
+
+AirPrint (port 631) ne passe pas par ces comptes : il est fait pour le réseau local, ne l'exposez pas sur Internet.
 
 ## Imprimantes compatibles
 
@@ -160,6 +194,7 @@ pip install -r webapp/requirements.txt pytest
 pytest                                    # tests
 DATA_DIR=/tmp/demo python scripts/demo.py # carnet de démonstration (captures d'écran)
 DATA_DIR=/tmp/demo PORT=8080 python webapp/app.py
+# PAPILLOTE_AUTH=0 désactive la connexion : pour le développement uniquement
 
 # Image Docker construite localement
 docker compose -f compose.yaml -f compose.build.yaml up -d --build

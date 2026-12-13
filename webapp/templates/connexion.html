@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14120f">
+<meta name="robots" content="noindex">
+<title>Connexion · Papillote</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="page-connexion">
+<main class="boite-connexion">
+  <img src="/static/favicon.svg" width="64" height="64" alt="">
+  <h1>Papil<span>lote</span></h1>
+  {% if premier %}
+  <p class="intro">Bienvenue ! Créez le compte administrateur. Vous pourrez ajouter
+    d'autres comptes ensuite dans ⚙️ Réglages.</p>
+  {% endif %}
+  <form id="f" autocomplete="on">
+    <label for="nom">Nom d'utilisateur</label>
+    <input id="nom" name="username" autocomplete="username" autocapitalize="none" required autofocus>
+    <label for="mdp">Mot de passe</label>
+    <input id="mdp" name="password" type="password" required
+           autocomplete="{{ 'new-password' if premier else 'current-password' }}"
+           {% if premier %}minlength="8"{% endif %}>
+    {% if premier %}
+    <label for="mdp2">Confirmer le mot de passe</label>
+    <input id="mdp2" type="password" autocomplete="new-password" required minlength="8">
+    <p class="aide">8 caractères minimum. Une phrase de passe est encore mieux.</p>
+    {% endif %}
+    <p class="erreur" id="err" role="alert"></p>
+    <button class="btn" id="ok">{{ 'Créer le compte' if premier else 'Se connecter' }}</button>
+  </form>
+</main>
+<script>
+const premier = {{ 'true' if premier else 'false' }};
+document.getElementById('f').onsubmit = async e => {
+  e.preventDefault();
+  const err = document.getElementById('err'), ok = document.getElementById('ok');
+  const nom = document.getElementById('nom').value, mdp = document.getElementById('mdp').value;
+  err.textContent = '';
+  if (premier && mdp !== document.getElementById('mdp2').value)
+    return err.textContent = 'Les deux mots de passe sont différents';
+  ok.disabled = true;
+  try {
+    const r = await fetch(premier ? '/api/premier-compte' : '/api/connexion', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nom, mdp, suite: new URLSearchParams(location.search).get('suite') || '/' }) });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error);
+    location.replace((j.suite || '/') + location.hash);
+  } catch (ex) { err.textContent = ex.message; ok.disabled = false; }
+};
+</script>
+</body>
+</html>

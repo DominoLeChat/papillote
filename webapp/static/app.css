@@ -261,3 +261,33 @@ input[type=range] { accent-color: var(--accent); }
 .proposer .lien { background: none; border: 0; color: var(--doux); cursor: pointer; text-decoration: underline; font-size: .82rem; }
 .job-card .etape a { color: var(--accent); }
 .vignette .actions a { display: contents; }
+
+/* ---------- Comptes ---------- */
+header.haut .moi { margin-left: auto; background: var(--carte); border: 1px solid var(--bord); color: var(--texte);
+  border-radius: 999px; padding: .4rem .9rem; font-size: .88rem; cursor: pointer; white-space: nowrap; }
+header.haut .moi:hover { border-color: var(--accent); }
+.page-connexion { display: grid; place-items: center; min-height: 100vh; padding: 1rem; }
+.boite-connexion { width: min(380px, 100%); background: var(--carte); border: 1px solid var(--bord);
+  border-radius: 18px; padding: 2rem 1.6rem; text-align: center; box-shadow: 0 20px 60px #0008; }
+.boite-connexion h1 { margin: .6rem 0 1rem; font-size: 1.8rem; }
+.boite-connexion h1 span { color: var(--accent); }
+.boite-connexion .intro { color: var(--doux); font-size: .92rem; line-height: 1.45; margin: 0 0 1rem; }
+.boite-connexion form { display: flex; flex-direction: column; gap: .35rem; text-align: left; }
+.boite-connexion label { font-size: .85rem; color: var(--doux); margin-top: .5rem; }
+.boite-connexion input { padding: .75rem .9rem; border-radius: 10px; border: 1px solid var(--bord);
+  background: var(--carte2); color: var(--texte); font-size: 1rem; }
+.boite-connexion input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+.boite-connexion .btn { margin-top: 1rem; padding: .85rem; font-size: 1rem; }
+.boite-connexion .aide { font-size: .8rem; color: var(--doux); margin: .2rem 0 0; }
+.erreur { color: #ff7b6b; min-height: 1.2em; font-size: .88rem; margin: .4rem 0 0; }
+.liste-comptes { display: flex; flex-direction: column; gap: .5rem; margin: .8rem 0; }
+.liste-comptes .ligne-compte { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem;
+  padding: .6rem .8rem; background: var(--carte2); border-radius: 10px; }
+.liste-comptes .ligne-compte strong { flex: 1; min-width: 8rem; }
+.liste-comptes small { color: var(--doux); }
+.jeton-cree { font-family: ui-monospace, monospace; background: var(--fond); padding: .6rem .8rem;
+  border-radius: 8px; border: 1px dashed var(--accent); word-break: break-all; user-select: all; }
+.non-admin #reglages > .carte:first-child, .non-admin #preferences, .non-admin #relancerAssistant,
+.non-admin #bandeauConfig button { display: none !important; }
+.ligne-compte .btn.sec { border: 1px solid var(--bord); }
+.ligne-compte label.coche { display: inline-flex; align-items: center; gap: .4rem; margin: 0; }

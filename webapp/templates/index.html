@@ -16,6 +16,7 @@
     <img src="/static/favicon.svg" width="38" height="38" alt="">
     <div><h1>Papil<span>lote</span></h1>
       <div class="sous">Recettes et images sur papier thermique</div></div>
+    <button class="moi" id="moi" hidden onclick="onglet('reglages'); setTimeout(() => $('#monCompte').scrollIntoView({ behavior: 'smooth' }), 150)"></button>
   </header>
   <nav class="onglets">
     <button data-tab="recettes" class="actif">🍳 Recettes</button>
@@ -146,7 +147,9 @@
       <div id="listeImprimantes"></div>
     </div>
     <div class="carte form" id="preferences"></div>
-    <p style="text-align:center"><button class="btn sec" onclick="ouvrirBienvenue()">✨ Relancer l'assistant de démarrage</button></p>
+    <div class="carte form" id="gestionComptes" hidden></div>
+    <div class="carte form" id="monCompte" hidden></div>
+    <p style="text-align:center" id="relancerAssistant"><button class="btn sec" onclick="ouvrirBienvenue()">✨ Relancer l'assistant de démarrage</button></p>
   </section>
 </div>
 
@@ -178,6 +181,7 @@
 <script src="/static/images.js"></script>
 <script src="/static/bienvenue.js"></script>
 <script src="/static/reglages.js"></script>
+<script src="/static/comptes.js"></script>
 <script>
 /* --- Navigation --- */
 function onglet(nom) {

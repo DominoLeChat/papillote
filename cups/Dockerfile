@@ -1,4 +1,5 @@
 FROM debian:bookworm-slim
+LABEL org.opencontainers.image.source="https://github.com/DominoLeChat/papillote"
 
 # cups-filters + ghostscript : chaîne PDF->raster qualité max pour AirPrint
 # poppler-utils + python3-pil : utilisés par notre filtre pdftoescpos
@@ -10,6 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Utilisateur d'administration de l'interface CUPS (https://nas:631)
+# Mot de passe redéfini au démarrage via CUPS_ADMIN_PASSWORD (défaut : print)
 RUN useradd -m -G lpadmin admin && echo "admin:print" | chpasswd
 
 # Filtre custom ESC/POS + PPD Epson

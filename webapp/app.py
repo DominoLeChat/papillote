@@ -10,9 +10,12 @@ from PIL import Image, ImageOps
 import threading, queue as qmod
 import dither, tickets
 from plugins import charger_plugins
+import recettes
 
 app = Flask(__name__)
+app.json.ensure_ascii = False
 PLUGINS = charger_plugins()
+recettes.init(app)
 
 DATA = Path(os.environ.get("DATA_DIR", "/data"))
 GALERIE = DATA / "galerie"

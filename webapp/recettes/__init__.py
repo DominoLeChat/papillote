@@ -1,0 +1,248 @@
+# -*- coding: utf-8 -*-
+"""Onglet Recettes : bibliothèque, recherche web, synchro Marmiton, impression."""
+from __future__ import annotations
+import io, json, logging, time
+from flask import (Blueprint, jsonify, request, send_from_directory, redirect,
+                   send_file, Response)
+from PIL import Image
+
+from . import db, importer, recherche_web, marmiton, impression
+
+log = logging.getLogger("recettes")
+bp = Blueprint("recettes", __name__)
+
+
+def _err(exc: Exception, code: int = 400):
+    log.warning("%s", exc)
+    return jsonify(ok=False, error=str(exc)), code
+
+
+def _bool(v) -> bool:
+    return str(v).lower() in ("1", "true", "on", "oui", "yes")
+
+
+# ------------------------------------------------------------ bibliothèque
+@bp.get("/api/recettes")
+def lister():
+    a = request.args
+    items = db.chercher(q=a.get("q", ""), favoris=_bool(a.get("favoris")),
+                        note_min=int(a.get("note_min") or 0),
+                        temps_max=int(a.get("temps_max") or 0),
+                        categorie=a.get("categorie", ""), tag=a.get("tag", ""),
+                        source=a.get("source", ""), tri=a.get("tri", "recent"))
+    # La liste n'a besoin que du résumé
+    for r in items:
+        r["nb_ingredients"] = len(r.pop("ingredients"))
+        r.pop("etapes")
+    return jsonify(ok=True, recettes=items)
+
+
+@bp.get("/api/recettes/facettes")
+def facettes():
+    return jsonify(ok=True, **db.facettes())
+
+
+@bp.get("/api/recettes/<int:rid>")
+def detail(rid):
+    r = db.obtenir(rid)
+    return jsonify(ok=True, recette=r) if r else _err(ValueError("Introuvable"), 404)
+
+
+@bp.patch("/api/recettes/<int:rid>")
+def modifier(rid):
+    r = db.modifier(rid, request.get_json(force=True) or {})
+    return jsonify(ok=True, recette=r)
+
+
+@bp.delete("/api/recettes/<int:rid>")
+def supprimer(rid):
+    db.supprimer(rid)
+    return jsonify(ok=True)
+
+
+@bp.post("/api/recettes")
+def creer():
+    """Saisie manuelle : ingrédients/étapes en listes ou en texte (1 par ligne)."""
+    d = request.get_json(force=True) or {}
+    for k in ("ingredients", "etapes", "tags"):
+        if isinstance(d.get(k), str):
+            sep = "," if k == "tags" else "\n"
+            d[k] = [x.strip() for x in d[k].split(sep) if x.strip()]
+    if not (d.get("titre") or "").strip():
+        return _err(ValueError("Donnez un titre à la recette"))
+    d = {k: v for k, v in d.items() if k in db.EDITABLES}
+    d["source"] = "maison"
+    return jsonify(ok=True, recette=db.ajouter(d))
+
+
+@bp.post("/api/recettes/<int:rid>/photo")
+def photo(rid):
+    f = request.files.get("file")
+    if not f:
+        return _err(ValueError("Aucun fichier"))
+    img = Image.open(f.stream).convert("RGB")
+    img.thumbnail((900, 900))
+    nom = f"{rid}.jpg"
+    img.save(db.IMG_DIR / nom, "JPEG", quality=84)
+    db.definir_image(rid, nom)
+    return jsonify(ok=True, recette=db.obtenir(rid))
+
+
+@bp.get("/recettes/img/<path:fichier>")
+def image(fichier):
+    return send_from_directory(db.IMG_DIR, fichier, max_age=86400)
+
+
+@bp.get("/api/recettes/export.json")
+def export():
+    items = db.chercher(limite=100000)
+    return Response(json.dumps(items, ensure_ascii=False, indent=1),
+                    mimetype="application/json",
+                    headers={"Content-Disposition": "attachment; filename=recettes.json"})
+
+
+# ------------------------------------------------------------ import
+@bp.post("/api/recettes/import")
+def importer_une():
+    d = request.get_json(force=True) or {}
+    try:
+        r = importer.importer_url(d.get("url", ""))
+        if d.get("favori"):
+            r = db.modifier(r["id"], {"favori": True})
+        return jsonify(ok=True, recette=r)
+    except Exception as exc:
+        return _err(exc)
+
+
+@bp.post("/api/recettes/import-lot")
+def importer_lot():
+    texte = (request.get_json(force=True) or {}).get("urls", "")
+    import re
+    urls = list(dict.fromkeys(re.findall(r"https?://\S+", texte)))
+    ok, erreurs = [], []
+    for u in urls[:200]:
+        try:
+            ok.append(importer.importer_url(u)["id"])
+        except Exception as exc:
+            erreurs.append({"url": u, "error": str(exc)})
+    return jsonify(ok=True, importees=len(ok), erreurs=erreurs)
+
+
+@bp.get("/ajouter")
+def ajouter_depuis_partage():
+    """Cible du favori « + Papillote » et du raccourci iOS (menu Partager)."""
+    url = request.args.get("url", "")
+    try:
+        r = importer.importer_url(url)
+        if _bool(request.args.get("favori", "1")):
+            db.modifier(r["id"], {"favori": True})
+        if _bool(request.args.get("imprimer")):
+            impression.imprimer(db.obtenir(r["id"]), impression.Options())
+        return redirect(f"/#recette={r['id']}")
+    except Exception as exc:
+        return Response(f"<meta name=viewport content='width=device-width'>"
+                        f"<p style='font:1.1rem sans-serif;padding:1rem'>❌ {exc}</p>"
+                        f"<p><a href='/'>Retour</a></p>", status=400)
+
+
+# ------------------------------------------------------------ recherche web
+@bp.get("/api/recettes/web")
+def web():
+    q = request.args.get("q", "")
+    src = [s for s in request.args.get("sources", "").split(",") if s]
+    res = recherche_web.chercher(q, src or None)
+    connues = db.urls_connues([r["url"] for r in res["resultats"]])
+    for r in res["resultats"]:
+        r["id"] = connues.get(r["url"])
+    return jsonify(ok=True, **res)
+
+
+@bp.get("/api/recettes/sources")
+def sources():
+    return jsonify(ok=True, sources=[{"id": s["id"], "nom": s["nom"]}
+                                     for s in recherche_web.SOURCES])
+
+
+@bp.post("/api/recettes/web/apercu")
+def web_apercu():
+    try:
+        return jsonify(ok=True, recette=importer.apercu_url(
+            (request.get_json(force=True) or {}).get("url", "")))
+    except Exception as exc:
+        return _err(exc)
+
+
+# ------------------------------------------------------------ impression
+def _recette_et_options():
+    d = request.get_json(silent=True) or {}
+    if request.method == "GET":
+        d = {"options": dict(request.args)}
+    return d, impression.Options.depuis(d.get("options"))
+
+
+@bp.post("/api/recettes/<int:rid>/imprimer")
+def imprimer(rid):
+    _, o = _recette_et_options()
+    r = db.obtenir(rid)
+    if not r:
+        return _err(ValueError("Introuvable"), 404)
+    try:
+        impression.imprimer(r, o)
+        return jsonify(ok=True)
+    except Exception as exc:
+        return _err(exc, 500)
+
+
+@bp.get("/api/recettes/<int:rid>/apercu.png")
+def apercu(rid):
+    _, o = _recette_et_options()
+    r = db.obtenir(rid)
+    if not r:
+        return _err(ValueError("Introuvable"), 404)
+    png = impression.apercu_png(impression.mise_en_page(r, o))
+    return send_file(io.BytesIO(png), mimetype="image/png")
+
+
+@bp.post("/api/recettes/imprimer-url")
+def imprimer_url():
+    """Imprime un résultat web sans l'ajouter à la bibliothèque."""
+    d, o = _recette_et_options()
+    try:
+        r = importer.apercu_url(d.get("url", ""))
+        impression.imprimer(r, o)
+        return jsonify(ok=True)
+    except Exception as exc:
+        return _err(exc, 500)
+
+
+# ------------------------------------------------------------ Marmiton
+@bp.get("/api/recettes/marmiton")
+def marmiton_etat():
+    return jsonify(ok=True, carnet_url=db.reglage("marmiton_carnet_url"),
+                   cookie_defini=bool(db.reglage("marmiton_cookie")),
+                   derniere=int(db.reglage("marmiton_derniere_synchro", "0") or 0),
+                   etat=marmiton.ETAT)
+
+
+@bp.post("/api/recettes/marmiton")
+def marmiton_reglages():
+    d = request.get_json(force=True) or {}
+    if "carnet_url" in d:
+        db.definir_reglage("marmiton_carnet_url", d["carnet_url"].strip())
+    if d.get("cookie"):
+        db.definir_reglage("marmiton_cookie", d["cookie"].strip())
+    return marmiton_etat()
+
+
+@bp.post("/api/recettes/marmiton/sync")
+def marmiton_sync():
+    try:
+        return jsonify(ok=True, etat=marmiton.lancer())
+    except Exception as exc:
+        return _err(exc)
+
+
+def init(app):
+    db.conn()
+    app.register_blueprint(bp)
+    marmiton.boucle_auto()

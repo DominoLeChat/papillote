@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🖨 Studio thermique</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, sans-serif; background: #12151c;
+         color: #e8eaf0; margin: 0; padding: 1.2rem; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  nav { display: flex; gap: .5rem; margin-bottom: 1.2rem; }
+  nav > button { flex: 1; padding: .8rem; border-radius: 10px; border: 0;
+                 background: #1b202b; color: #9aa4b8; font-size: 1rem; cursor: pointer; }
+  nav > button.actif { background: #5b8cff; color: #fff; font-weight: 600; }
+  .panneau { display: none; } .panneau.actif { display: block; }
+  .carte { background: #1b202b; border-radius: 14px; padding: 1.4rem; margin-bottom: 1rem; }
+  #drop { border: 2px dashed #3d4a63; border-radius: 12px; padding: 2.2rem 1rem;
+          text-align: center; cursor: pointer; }
+  #drop.over { border-color: #5b8cff; background: #5b8cff18; }
+  select, input[type=number], input[type=text] { background: #232a38;
+      border: 1px solid #3d4a63; color: #e8eaf0; border-radius: 8px; padding: .5rem; }
+  details { margin-top: 1rem; } summary { cursor: pointer; color: #9aa4b8; }
+  .ligne { display: flex; align-items: center; gap: .8rem; margin: .7rem 0; }
+  .ligne label { flex: 0 0 160px; font-size: .9rem; color: #9aa4b8; }
+  .ligne input[type=range] { flex: 1; }
+  .ligne output { flex: 0 0 46px; text-align: right; }
+  .btn { padding: .7rem 1.2rem; border-radius: 10px; border: 0; cursor: pointer;
+         background: #5b8cff; color: #fff; font-size: .95rem; }
+  .btn.sec { background: #232a38; color: #e8eaf0; }
+  .btn:disabled { opacity: .4; }
+  /* --- Cartes de job (studio) --- */
+  .job-card { display: flex; gap: 1rem; background: #232a38; border-radius: 12px;
+              padding: .8rem; margin-top: .8rem; position: relative; }
+  .job-card img { width: 90px; aspect-ratio: 2/3; object-fit: cover;
+                  border-radius: 8px; background: #fff; }
+  .job-card .corps { flex: 1; min-width: 0; }
+  .job-card .nom { font-size: .9rem; overflow: hidden; text-overflow: ellipsis;
+                   white-space: nowrap; }
+  .job-card .etape { font-size: .8rem; color: #9aa4b8; margin: .4rem 0; }
+  .barre { height: 8px; background: #12151c; border-radius: 4px; overflow: hidden; }
+  .barre > div { height: 100%; background: linear-gradient(90deg, #5b8cff, #3ecf8e);
+                 width: 0%; transition: width .4s; }
+  .fermer { position: absolute; top: .5rem; right: .7rem; background: none;
+            border: 0; color: #9aa4b8; font-size: 1.1rem; cursor: pointer; }
+  /* --- Galerie --- */
+  .soustabs { display: flex; gap: .5rem; margin-bottom: 1rem; }
+  .soustabs button { padding: .5rem 1rem; border-radius: 20px; border: 0;
+      background: #1b202b; color: #9aa4b8; cursor: pointer; }
+  .soustabs button.actif { background: #3ecf8e; color: #12151c; font-weight: 600; }
+  .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+            gap: 1rem; }
+  .vignette { background: #1b202b; border-radius: 12px; overflow: hidden; position: relative; }
+  .vignette img { width: 100%; aspect-ratio: 2/3; object-fit: contain;
+                  background: #fff; display: block; }
+  .vignette .infos { padding: .6rem; font-size: .78rem; color: #9aa4b8; }
+  .vignette .actions { display: flex; gap: 4px; padding: 0 .6rem .6rem; }
+  .vignette .actions button { flex: 1; padding: .4rem; border: 0; border-radius: 6px;
+      background: #232a38; color: #e8eaf0; cursor: pointer; }
+  .vignette input[type=checkbox] { position: absolute; top: .6rem; left: .6rem;
+      width: 22px; height: 22px; accent-color: #3ecf8e; }
+  #barreSel { position: sticky; bottom: 1rem; display: none; margin-top: 1rem;
+      background: #1b202b; border: 1px solid #3d4a63; border-radius: 12px;
+      padding: .8rem 1.2rem; text-align: center; }
+  /* --- Plugins --- */
+  .plugin { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .plugin .ic { font-size: 2rem; } .plugin .desc { flex: 1; min-width: 200px; }
+  .plugin .desc small { color: #9aa4b8; }
+  .msg { margin-top: .8rem; padding: .7rem 1rem; border-radius: 8px;
+         background: #232a38; font-size: .88rem; }
+  .ok { border-left: 4px solid #3ecf8e; } .ko { border-left: 4px solid #ff5b5b; }
+
+  /* --- CSS Liste Géographique --- */
+  .geo-liste { position: absolute; top: 100%; left: 0; z-index: 10; width: 300px;
+               background: #232a38; border: 1px solid #3d4a63; border-radius: 8px;
+               max-height: 220px; overflow-y: auto; }
+  .geo-liste div { padding: .5rem .7rem; cursor: pointer; font-size: .85rem; }
+  .geo-liste div:hover { background: #5b8cff33; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <button data-tab="studio" class="actif">🎨 Studio</button>
+    <button data-tab="galerie">🖼 Galerie</button>
+    <button data-tab="tickets">🧾 Tickets</button>
+  </nav>
+
+  <!-- ═══════════ STUDIO ═══════════ -->
+  <section id="studio" class="panneau actif">
+    <div class="carte">
+      <div id="drop"><strong>Glissez vos photos ici</strong> (plusieurs acceptées)<br>
+        <small>JPG, PNG, WebP — traitement en file d'attente</small>
+        <input type="file" id="fichiers" accept=".jpg,.jpeg,.png,.webp" multiple hidden>
+      </div>
+      <div class="ligne" style="margin-top:1rem">
+        <label>Imprimante</label>
+        <select id="p_printer">
+          <option value="zebra">🦓 Zebra — étiquette 100×150 mm</option>
+          <option value="epson">🧾 Epson — ticket 80 mm</option>
+        </select>
+      </div>
+      <details>
+        <summary>⚙️ Options avancées</summary>
+        <div class="ligne"><label>Tramage</label>
+          <select id="p_dither"><option value="auto">Auto</option>
+            <option value="atkinson">Atkinson</option>
+            <option value="floyd">Floyd-Steinberg</option></select></div>
+        <div class="ligne"><label>Fond</label>
+          <select id="p_fond"><option value="clair">Éclairci</option>
+            <option value="sombre">Assombri</option>
+            <option value="aucun">Inchangé</option></select></div>
+        <div class="ligne"><label>Force du fond</label>
+          <input type="range" id="p_force_fond" min="0" max="1" step="0.05" value="0.45"
+                 oninput="this.nextElementSibling.value=this.value"><output>0.45</output></div>
+        <div class="ligne"><label>Netteté</label>
+          <input type="range" id="p_nettete" min="0" max="2.5" step="0.1" value="1.2"
+                 oninput="this.nextElementSibling.value=this.value"><output>1.2</output></div>
+        <div class="ligne"><label>Gamma (gain de point)</label>
+          <input type="range" id="p_gamma" min="0.6" max="1.1" step="0.01" value="0.85"
+                 oninput="this.nextElementSibling.value=this.value"><output>0.85</output></div>
+        <div class="ligne"><label>Hauteur Epson (mm, 0=auto)</label>
+          <input type="number" id="p_hauteur_mm" value="0" min="0" max="500"></div>
+        <div class="ligne"><label>Détourage IA</label>
+          <input type="checkbox" id="p_ia" checked></div>
+      </details>
+    </div>
+    <div id="jobs"></div>
+    <div class="carte" id="zoneResultats" style="display:none">
+      <strong>Résultats de la session</strong>
+      <div class="grille" id="resultats" style="margin-top:1rem"></div>
+      <div style="text-align:center; margin-top:1rem">
+        <button class="btn" onclick="toutImprimer(this)">🖨 Tout imprimer</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════ GALERIE ═══════════ -->
+  <section id="galerie" class="panneau">
+    <div class="soustabs">
+      <button data-f="all" class="actif">Toutes</button>
+      <button data-f="zebra">🦓 Zebra</button>
+      <button data-f="epson">🧾 Epson</button>
+    </div>
+    <div class="grille" id="grille"></div>
+    <div id="barreSel">
+      <span id="nbSel">0 sélectionnée(s)</span>
+      <button class="btn" style="margin-left:1rem" onclick="imprimerSelection(this)">🖨 Imprimer la sélection</button>
+    </div>
+  </section>
+
+  <!-- ═══════════ TICKETS ═══════════ -->
+  <section id="tickets" class="panneau">
+    <div id="listePlugins"></div>
+    <div id="logTickets"></div>
+  </section>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const sessionIds = [];        // items produits dans cette session studio
+
+/* --- Onglets --- */
+document.querySelectorAll('nav > button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav > button, .panneau').forEach(e => e.classList.remove('actif'));
+  b.classList.add('actif'); $('#' + b.dataset.tab).classList.add('actif');
+  if (b.dataset.tab === 'galerie') chargerGalerie();
+  if (b.dataset.tab === 'tickets') chargerPlugins();
+});
+
+/* ═══════════ STUDIO ═══════════ */
+const drop = $('#drop'), fichiers = $('#fichiers');
+drop.onclick = () => fichiers.click();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over');
+                     [...e.dataTransfer.files].forEach(lancerJob); };
+fichiers.onchange = () => { [...fichiers.files].forEach(lancerJob); fichiers.value = ''; };
+
+async function lancerJob(f) {
+  // Carte avec aperçu immédiat de l'original + croix de fermeture
+  const carte = document.createElement('div');
+  carte.className = 'job-card';
+  carte.innerHTML = `
+    <button class="fermer" onclick="this.parentElement.remove()">✕</button>
+    <img src="${URL.createObjectURL(f)}">
+    <div class="corps">
+      <div class="nom">${f.name}</div>
+      <div class="etape">Envoi au serveur…</div>
+      <div class="barre"><div></div></div>
+      <div class="boutons" style="margin-top:.6rem"></div>
+    </div>`;
+  $('#jobs').prepend(carte);
+  const etape = carte.querySelector('.etape'), barre = carte.querySelector('.barre > div');
+
+  const fd = new FormData();
+  fd.append('file', f);
+  ['printer','dither','fond','force_fond','nettete','gamma','hauteur_mm']
+    .forEach(k => fd.append(k, $('#p_' + k).value));
+  if (!$('#p_ia').checked) fd.append('sans_ia', '1');
+
+  try {
+    const r = await (await fetch('/api/dither', { method: 'POST', body: fd })).json();
+    if (!r.ok) throw r.error;
+    // Polling de la progression
+    while (true) {
+      await new Promise(res => setTimeout(res, 700));
+      const j = await (await fetch('/api/job/' + r.job)).json();
+      if (!j.ok) throw j.error;
+      etape.textContent = j.stage;
+      barre.style.width = Math.round(j.progress * 100) + '%';
+      if (j.status === 'error') throw j.error;
+      if (j.status === 'done') { terminerJob(carte, j.item); break; }
+    }
+  } catch (e) {
+    etape.innerHTML = `<span style="color:#ff5b5b">❌ ${e}</span>`;
+  }
+}
+
+function terminerJob(carte, item) {
+  carte.querySelector('img').src = `/gallery/${item.id}_dith.png`;
+  carte.querySelector('.etape').textContent =
+    `✅ ${item.w}×${item.h}px — ${item.printer}`;
+  carte.querySelector('.boutons').innerHTML = `
+    <button class="btn" style="padding:.4rem .8rem"
+            onclick="imprimerItem('${item.id}', this)">🖨</button>
+    <a class="btn sec" style="padding:.4rem .8rem; text-decoration:none"
+       href="/gallery/${item.id}_dith.png" download>⬇️</a>`;
+  sessionIds.push(item.id);
+  // Grille des résultats en bas
+  $('#zoneResultats').style.display = 'block';
+  $('#resultats').insertAdjacentHTML('afterbegin', `
+    <div class="vignette">
+      <img src="/gallery/${item.id}_dith.png" loading="lazy">
+      <div class="infos">${item.name}</div>
+      <div class="actions">
+        <button onclick="imprimerItem('${item.id}', this)">🖨</button>
+        <button onclick="location.href='/gallery/${item.id}_dith.png'">⬇️</button>
+      </div>
+    </div>`);
+}
+
+async function toutImprimer(btn) {
+  if (!sessionIds.length) return;
+  btn.disabled = true; btn.textContent = '⏳ Impression…';
+  const r = await (await fetch('/api/print-batch', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids: sessionIds }) })).json();
+  btn.disabled = false;
+  btn.textContent = r.ok ? '✅ Tout est parti !' : '⚠️ Erreurs (voir galerie)';
+  setTimeout(() => btn.textContent = '🖨 Tout imprimer', 4000);
+}
+
+/* ═══════════ GALERIE ═══════════ */
+let filtreCourant = 'all', itemsGalerie = [];
+document.querySelectorAll('.soustabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.soustabs button').forEach(x => x.classList.remove('actif'));
+  b.classList.add('actif'); filtreCourant = b.dataset.f; rendreGalerie();
+});
+
+async function chargerGalerie() {
+  itemsGalerie = (await (await fetch('/api/gallery')).json()).items;
+  rendreGalerie();
+}
+function rendreGalerie() {
+  const items = itemsGalerie.filter(i => filtreCourant === 'all' || i.printer === filtreCourant);
+  $('#grille').innerHTML = items.map(i => `
+    <div class="vignette" id="v_${i.id}">
+      <input type="checkbox" value="${i.id}" onchange="majSelection()">
+      <img src="/gallery/${i.id}_dith.png" loading="lazy"
+           onclick="this.src = this.src.includes('_dith') ? '/gallery/${i.id}_orig${i.ext}' : '/gallery/${i.id}_dith.png'"
+           title="Cliquer : original / tramé">
+      <div class="infos">${i.name}<br>${i.date} — ${i.printer} ${i.w}×${i.h}</div>
+      <div class="actions">
+        <button onclick="imprimerItem('${i.id}', this)">🖨</button>
+        <button onclick="location.href='/gallery/${i.id}_dith.png'">⬇️</button>
+        <button onclick="supprimer('${i.id}')">🗑</button>
+      </div>
+    </div>`).join('') || '<p>Aucune image dans cette catégorie.</p>';
+  majSelection();
+}
+function selection() {
+  return [...document.querySelectorAll('#grille input:checked')].map(c => c.value);
+}
+function majSelection() {
+  const n = selection().length;
+  $('#barreSel').style.display = n ? 'block' : 'none';
+  $('#nbSel').textContent = `${n} sélectionnée(s)`;
+}
+async function imprimerSelection(btn) {
+  btn.disabled = true; btn.textContent = '⏳…';
+  const r = await (await fetch('/api/print-batch', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids: selection() }) })).json();
+  btn.disabled = false;
+  btn.textContent = r.ok ? '✅ Envoyé !' : '⚠️ Erreurs';
+  setTimeout(() => btn.textContent = '🖨 Imprimer la sélection', 3000);
+}
+async function imprimerItem(id, btn) {
+  btn.disabled = true;
+  const r = await (await fetch(`/api/item/${id}/print`, { method: 'POST' })).json();
+  btn.disabled = false; btn.textContent = r.ok ? '✅' : '❌';
+  setTimeout(() => btn.textContent = '🖨', 2500);
+}
+async function supprimer(id) {
+  if (!confirm('Supprimer cette image ?')) return;
+  await fetch(`/api/item/${id}`, { method: 'DELETE' });
+  itemsGalerie = itemsGalerie.filter(i => i.id !== id);
+  rendreGalerie();
+}
+
+/* ═══════════ PLUGINS ═══════════ */
+let PLUGINS_CACHE = [];
+
+async function chargerPlugins() {
+  const r = await (await fetch('/api/plugins')).json();
+  PLUGINS_CACHE = r.plugins;
+  $('#listePlugins').innerHTML = r.plugins.map(p => `
+    <div class="carte plugin">
+      <div class="ic">${p.icon}</div>
+      <div class="desc"><strong>${p.name}</strong><br><small>${p.desc}</small><br>
+        ${(p.params || []).map(pa => `<label style="font-size:.8rem;color:#9aa4b8">${pa.label} </label>` +
+          (pa.type === 'city'
+            ? `<span style="position:relative;display:inline-block">
+                 <input id="pp_${p.id}_${pa.id}_aff" type="text" autocomplete="off"
+                        placeholder="${pa.placeholder ?? ''}" style="width:240px;margin:.3rem .6rem 0 0"
+                        oninput="chercherVille(this, '${p.id}', '${pa.id}')">
+                 <input id="pp_${p.id}_${pa.id}" type="hidden" value="${pa.default ?? ''}">
+                 <div id="pp_${p.id}_${pa.id}_liste" class="geo-liste"></div>
+               </span>`
+            : pa.type === 'select'
+            ? `<select id="pp_${p.id}_${pa.id}" style="margin:.3rem .6rem 0 0">
+                ${pa.options.map(o => `<option ${o === pa.default ? 'selected' : ''}>${o}</option>`).join('')}
+               </select>`
+            : `<input id="pp_${p.id}_${pa.id}" type="${pa.type}" value="${pa.default ?? ''}"
+                      placeholder="${pa.placeholder ?? ''}"
+                      style="margin:.3rem .6rem 0 0; width:${pa.type === 'text' ? '220px' : '70px'}">`)).join('')}
+      </div>
+      <button class="btn" data-pid="${p.id}">🖨 Imprimer</button>
+    </div>`).join('');
+
+  // Liaison des boutons SANS injection de JSON dans le HTML (apostrophe-proof)
+  document.querySelectorAll('#listePlugins button[data-pid]').forEach(b => {
+    b.onclick = () => lancerPlugin(
+      PLUGINS_CACHE.find(x => x.id === b.dataset.pid), b);
+  });
+}
+
+/* --- Autocomplete ville (débouncé) --- */
+let geoTimer = null;
+function chercherVille(input, pid, paid) {
+  const liste = $(`#pp_${pid}_${paid}_liste`);
+  $(`#pp_${pid}_${paid}`).value = input.value;   // repli : texte brut géocodé côté serveur
+  clearTimeout(geoTimer);
+  if (input.value.length < 2) { liste.innerHTML = ''; return; }
+  geoTimer = setTimeout(async () => {
+    const r = await (await fetch('/api/geo?q=' + encodeURIComponent(input.value))).json();
+    liste.innerHTML = (r.resultats || []).map(v =>
+      `<div onclick="choisirVille('${pid}','${paid}',this.dataset.v,this.textContent)"
+            data-v="${v.value}">${v.label}</div>`).join('');
+  }, 350);
+}
+function choisirVille(pid, paid, valeur, label) {
+  $(`#pp_${pid}_${paid}`).value = valeur;          // "lat|lon|nom"
+  $(`#pp_${pid}_${paid}_aff`).value = label;
+  $(`#pp_${pid}_${paid}_liste`).innerHTML = '';
+}
+
+/* --- lancerPlugin : les erreurs ne sont plus avalées --- */
+async function lancerPlugin(p, btn) {
+  btn.disabled = true; btn.textContent = '⏳…';
+  const params = {};
+  (p.params || []).forEach(pa => params[pa.id] = $(`#pp_${p.id}_${pa.id}`).value);
+  try {
+    const rep = await fetch(`/api/plugins/${p.id}/print`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params) });
+    const r = await rep.json();
+    $('#logTickets').innerHTML = `<div class="msg ${r.ok ? 'ok' : 'ko'}">
+      ${r.ok ? '✅ ' + p.name + ' envoyé' : '❌ ' + r.error}</div>`;
+  } catch (e) {
+    $('#logTickets').innerHTML = `<div class="msg ko">❌ ${p.name} : ${e}</div>`;
+  } finally { btn.disabled = false; btn.textContent = '🖨 Imprimer'; }
+}
+</script>
+</body>
+</html>

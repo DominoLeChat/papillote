@@ -1,0 +1,51 @@
+services:
+  cups:
+    build: ./cups
+    container_name: print-cups
+    restart: unless-stopped
+    network_mode: host            # OBLIGATOIRE : mDNS/Bonjour pour AirPrint
+    devices:
+      - /dev/bus/usb:/dev/bus/usb # Zebra LP2844 (backend usb:// libusb)
+      - /dev/ttyUSB0:/dev/ttyUSB0 # Epson TM-T88II via CH340
+    environment:
+      - EPSON_BAUD=19200          # à faire correspondre aux DIP switches !
+    volumes:
+      - cups-data:/etc/cups
+      - /var/run/dbus:/var/run/dbus
+    mem_limit: 192m
+    cpus: "1.0"
+  printweb:
+    build:
+      context: ./webapp
+      args:
+        - ENABLE_AI=true            # false = image 10x plus légère, sans détourage
+    container_name: print-web
+    restart: unless-stopped
+    network_mode: host
+    devices:
+      - /dev/ttyUSB0:/dev/ttyUSB0
+    environment:
+      - OMP_NUM_THREADS=4        # adapte au nombre de cœurs alloués au LXC
+      - CUPS_SERVER=localhost:631
+      - PORT=8080
+      - SERIAL_PORT=/dev/ttyUSB0
+      - SERIAL_BAUD=19200
+      - WIFI_SSID=Domino-Invité
+      - ZEBRA_SPEED=1
+      - ZEBRA_DENSITY=12
+      - DATA_DIR=/data
+      - U2NET_HOME=/data/models     # cache du modèle IA (persistant)
+      - METEO_LAT=43.727120           # <-- vos coordonnées
+      - METEO_LON=2.191977
+      - METEO_VILLE=Vénès
+    volumes:
+      - ./webapp/tpl:/app/tpl
+      - ./webapp/logos:/app/logos
+      - ./data:/data                # galerie + modèle IA persistants
+    depends_on:
+      - cups
+    mem_limit: 1g                   # rembg a besoin de ~500 Mo en pointe
+    cpus: "2.0"
+
+volumes:
+  cups-data:

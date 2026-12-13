@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""dither.py — Pipeline photo -> PNG 1-bit thermique (portage serveur de
+photo2zebra.py). Même algorithme, paramétré par DitherParams, opère en
+mémoire (PIL in -> PIL out)."""
+from __future__ import annotations
+import logging
+from dataclasses import dataclass, asdict
+
+import numpy as np
+import cv2
+from PIL import Image, ImageOps
+
+log = logging.getLogger("dither")
+
+PROFILS = {
+    "zebra": {"w": 800, "h": 1200, "dpi": 203, "dpm": 8.0,
+              "gamma": 0.85, "nettete": 1.2},
+    "epson": {"w": 512, "h": 768,  "dpi": 180, "dpm": 7.087,
+              "gamma": 0.80, "nettete": 1.1},
+}
+
+@dataclass
+class DitherParams:
+    printer: str = "zebra"
+    fond: str = "clair"            # clair | sombre | aucun
+    force_fond: float = 0.45
+    nettete: float = 1.2
+    gamma: float = 0.85
+    dither: str = "auto"           # auto | atkinson | floyd
+    sans_ia: bool = False
+    hauteur_mm: float = 0          # 0 = hauteur du profil (Epson : rouleau libre)
+
+    @classmethod
+    def depuis_form(cls, form, profil: dict) -> "DitherParams":
+        """Construit les paramètres depuis un formulaire web, avec les
+        défauts du profil imprimante pour gamma/netteté."""
+        def f(k, d): return float(form.get(k, d) or d)
+        return cls(
+            printer=form.get("printer", "zebra"),
+            fond=form.get("fond", "clair"),
+            force_fond=min(1.0, max(0.0, f("force_fond", 0.45))),
+            nettete=f("nettete", profil["nettete"]),
+            gamma=f("gamma", profil["gamma"]),
+            dither=form.get("dither", "auto"),
+            sans_ia=form.get("sans_ia") in ("1", "true", "on"),
+            hauteur_mm=f("hauteur_mm", 0),
+        )
+
+    def dims(self) -> tuple[int, int, int]:
+        p = PROFILS[self.printer]
+        h = round(self.hauteur_mm * p["dpm"]) if self.hauteur_mm > 0 else p["h"]
+        return p["w"], h, p["dpi"]
+
+
+# --- Étapes du pipeline (identiques à photo2zebra.py) ------------------------
+def _orienter(img: Image.Image) -> Image.Image:
+    img = ImageOps.exif_transpose(img).convert("RGB")
+    if img.width > img.height:
+        img = img.rotate(-90, expand=True)
+    return img
+
+def _masque_sujet(img: Image.Image):
+    try:
+        from rembg import remove, new_session
+    except ImportError:
+        return None
+    try:
+        alpha = np.array(remove(img, session=new_session("u2net")).getchannel("A"))
+    except Exception as exc:
+        log.warning("Détourage IA échoué (%s)", exc)
+        return None
+    couv = np.count_nonzero(alpha > 128) / alpha.size
+    return alpha if 0.01 < couv < 0.98 else None
+
+def _recadrer(img, masque, W, H):
+    ech = max(W / img.width, H / img.height)
+    nw, nh = round(img.width * ech), round(img.height * ech)
+    img = img.resize((nw, nh), Image.LANCZOS)
+    arr = cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
+    if masque is not None:
+        masque = cv2.resize(masque, (nw, nh), interpolation=cv2.INTER_LINEAR)
+        m = cv2.moments(masque, binaryImage=False)
+        cx = m["m10"] / m["m00"] if m["m00"] else nw / 2
+        cy = m["m01"] / m["m00"] if m["m00"] else nh / 2
+    else:
+        cx, cy = nw / 2, nh / 2
+    x0 = int(np.clip(cx - W / 2, 0, nw - W))
+    y0 = int(np.clip(cy - H / 2, 0, nh - H))
+    return (arr[y0:y0 + H, x0:x0 + W],
+            masque[y0:y0 + H, x0:x0 + W] if masque is not None else None)
+
+def _fond(bgr, masque, mode, force):
+    if masque is None or mode == "aucun":
+        return bgr
+    m = cv2.GaussianBlur(masque, (0, 0), sigmaX=8).astype(np.float32) / 255.0
+    poids = (1.0 - m)[..., None]
+    cible = 255.0 if mode == "clair" else 0.0
+    r = bgr.astype(np.float32)
+    return np.clip(r + (cible - r) * (force * poids), 0, 255).astype(np.uint8)
+
+def _clahe(bgr):
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
+    l0 = lab[..., 0]
+    lc = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(8, 8)).apply(l0)
+    lf = l0.astype(np.float32)
+    prot = cv2.GaussianBlur(np.clip((lf - 190.0) / 50.0, 0, 1), (0, 0), 4)
+    lab[..., 0] = np.clip(lc * (1 - prot) + lf * prot, 0, 255).astype(np.uint8)
+    return cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
+
+def _accentuer(bgr, quantite, sigma=1.0, seuil=3):
+    flou = cv2.GaussianBlur(bgr, (0, 0), sigma)
+    det = bgr.astype(np.int16) - flou.astype(np.int16)
+    det = np.where(np.abs(det) > seuil, det, 0)
+    return np.clip(bgr.astype(np.float32) + quantite * det, 0, 255).astype(np.uint8)
+
+def _gamma(gris, g):
+    lut = (np.power(np.arange(256) / 255.0, g) * 255.0).astype(np.uint8)
+    return lut[gris]
+
+def _atkinson(gris, prog=None):
+    h, w = gris.shape
+    buf, out = gris.astype(np.float32), np.zeros_like(gris)
+    for y in range(h):
+        if prog and y % 40 == 0: prog(y / h)
+        li = buf[y]
+        for x in range(w):
+            v = li[x]
+            n = 255.0 if v >= 128.0 else 0.0
+            out[y, x] = int(n)
+            e = (v - n) * 0.125
+            if x + 1 < w: li[x + 1] += e
+            if x + 2 < w: li[x + 2] += e
+            if y + 1 < h:
+                if x > 0: buf[y + 1, x - 1] += e
+                buf[y + 1, x] += e
+                if x + 1 < w: buf[y + 1, x + 1] += e
+            if y + 2 < h: buf[y + 2, x] += e
+    return out
+
+def _tramer(gris, algo, prog=None):
+    if algo == "auto":
+        ext = np.count_nonzero((gris < 50) | (gris > 205)) / gris.size
+        algo = "floyd" if ext > 0.30 else "atkinson"
+    if algo == "atkinson":
+        return Image.fromarray(_atkinson(gris, prog)).convert("1")
+    return Image.fromarray(gris).convert("1", dither=Image.Dither.FLOYDSTEINBERG)
+
+
+
+
+# --- API publique -------------------------------------------------------------
+def process(img: Image.Image, p: DitherParams, cb=None) -> Image.Image:
+    """cb(etape: str, fraction: float) est appelé à chaque étape."""
+    def note(etape, frac):
+        if cb: cb(etape, frac)
+
+    W, H, dpi = p.dims()
+    note("Orientation", 0.02)
+    img = _orienter(img)
+    note("Détourage IA du sujet", 0.05)
+    masque = None if p.sans_ia else _masque_sujet(img)
+    note("Recadrage intelligent", 0.35)
+    bgr, masque = _recadrer(img, masque, W, H)
+    note("Traitement du fond", 0.42)
+    bgr = _fond(bgr, masque, p.fond, p.force_fond)
+    note("Optimisation HDR locale (CLAHE)", 0.48)
+    bgr = _clahe(bgr)
+    note("Accentuation de la netteté", 0.55)
+    bgr = _accentuer(bgr, p.nettete)
+    gris = _gamma(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY), p.gamma)
+    note("Tramage 1-bit", 0.60)
+    out = _tramer(gris, p.dither,
+                  lambda f: note("Tramage 1-bit", 0.60 + 0.38 * f))
+    out.info["dpi"] = (dpi, dpi)
+    note("Terminé", 1.0)
+    return out
+
+
+def params_dict(p: DitherParams) -> dict:
+    return asdict(p)

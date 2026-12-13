@@ -199,6 +199,7 @@ def apercu(rid):
     r = db.obtenir(rid)
     if not r:
         return _err(ValueError("Introuvable"), 404)
+    impression.format_courant()
     png = impression.apercu_png(impression.mise_en_page(r, o))
     return send_file(io.BytesIO(png), mimetype="image/png")
 

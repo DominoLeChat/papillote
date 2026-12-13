@@ -92,16 +92,15 @@ def lancer() -> dict:
 
 def boucle_auto() -> None:
     """Synchro périodique si MARMITON_SYNC_HEURES > 0 (thread démon)."""
-    import os
-    heures = float(os.environ.get("MARMITON_SYNC_HEURES", "0") or 0)
-    if heures <= 0:
-        return
+    import imprimantes
 
     def _boucle():
         while True:
-            time.sleep(heures * 3600)
-            try:
-                lancer()
-            except ValueError:
-                pass
+            heures = float(imprimantes.charger().get("marmiton_sync_heures") or 0)
+            time.sleep(max(1.0, heures or 1.0) * 3600)
+            if heures > 0:
+                try:
+                    lancer()
+                except ValueError:
+                    pass
     threading.Thread(target=_boucle, daemon=True).start()

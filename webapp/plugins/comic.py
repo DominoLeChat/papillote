@@ -17,15 +17,15 @@ def build(params: dict) -> bytes:
     c = http_json(f"https://xkcd.com/{n}/info.0.json")
     img = Image.open(io.BytesIO(http_bytes(c["img"]))).convert("L")
     # Largeur 512, hauteur libre (ticket long assumé), tramage Floyd
-    img = img.resize((512, max(1, round(img.height * 512 / img.width))),
+    img = img.resize((tickets.WIDTH, max(1, round(img.height * tickets.WIDTH / img.width))),
                      Image.LANCZOS)
     img1 = img.convert("1", dither=Image.Dither.FLOYDSTEINBERG)
 
-    doc = bytearray(INIT + CP858 + ALIGN_C)
+    doc = bytearray(INIT + tickets.CP858 + ALIGN_C)
     doc += BOLD_ON + DOUBLE + txt(f"xkcd #{n}") + b"\n" + NORMAL + BOLD_OFF
     doc += txt(c["title"]) + b"\n\n"
     doc += tickets._raster(img1) + b"\n"
-    for l in textwrap.wrap(c.get("alt", ""), COLS):     # la punchline cachée
+    for l in textwrap.wrap(c.get("alt", ""), tickets.COLS):     # la punchline cachée
         doc += txt(l) + b"\n"
-    doc += FEED_CUT
+    doc += tickets.FEED_CUT
     return bytes(doc)

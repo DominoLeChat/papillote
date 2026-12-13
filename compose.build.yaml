@@ -1,10 +1,7 @@
-# Construction locale des images (développement) :
-#   docker compose -f compose.yaml -f compose.build.yaml up -d --build
+# Construction locale : docker compose -f compose.yaml -f compose.build.yaml up -d --build
 services:
-  cups:
-    build: ./cups
-  web:
+  papillote:
     build:
-      context: ./webapp
+      context: .
       args:
         - ENABLE_AI=${ENABLE_AI:-true}

@@ -31,8 +31,8 @@ def build(params: dict) -> bytes:
         lignes = [[str(i + 1)] + [""] * nj for i in range(nm)] + [["TOTAL"] + [""] * nj]
 
     img = tableau(entetes, lignes, l_col0=150 if style == "yams" else 90)
-    doc = bytearray(INIT + CP858 + ALIGN_C)
+    doc = bytearray(INIT + tickets.CP858 + ALIGN_C)
     doc += BOLD_ON + DOUBLE + txt(style.upper()) + b"\n" + NORMAL + BOLD_OFF
     doc += txt("Joueurs : " + " / ".join(["............"] * min(nj, 3))) + b"\n\n"
-    doc += tickets._raster(tickets._centrer_512(img)) + b"\n" + FEED_CUT
+    doc += tickets._raster(tickets._centrer_512(img)) + b"\n" + tickets.FEED_CUT
     return bytes(doc)

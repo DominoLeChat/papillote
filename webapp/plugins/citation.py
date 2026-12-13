@@ -2,6 +2,7 @@
 """Citations 100% en ligne, 3 styles : Kaamelott (FR, humour),
 Inspiration (ZenQuotes, EN), Sagesse (Quotable, EN)."""
 import textwrap
+import tickets
 from tickets import txt, INIT, CP858, ALIGN_C, BOLD_ON, BOLD_OFF, \
                     DOUBLE, NORMAL, FEED_CUT, COLS
 from plugins._commun import http_json
@@ -39,9 +40,9 @@ def build(params: dict) -> bytes:
     else:
         raise RuntimeError(f"Toutes les sources sont injoignables ({derniere_erreur})")
 
-    doc = bytearray(INIT + CP858 + ALIGN_C)
+    doc = bytearray(INIT + tickets.CP858 + ALIGN_C)
     doc += DOUBLE + txt('"') + b"\n" + NORMAL + b"\n"
-    for ligne in textwrap.wrap(texte, COLS - 4):
+    for ligne in textwrap.wrap(texte, tickets.COLS - 4):
         doc += BOLD_ON + txt(ligne) + BOLD_OFF + b"\n"
-    doc += b"\n" + txt(f"- {auteur}") + b"\n\n" + FEED_CUT
+    doc += b"\n" + txt(f"- {auteur}") + b"\n\n" + tickets.FEED_CUT
     return bytes(doc)

@@ -1,0 +1,64 @@
+#!/usr/local/bin/python3
+# -*- coding: utf-8 -*-
+"""Filtre CUPS générique de Papillote : PDF -> flux natif de l'imprimante.
+
+CUPS l'appelle pour chaque travail AirPrint : job user titre copies options [fichier].
+La file porte le nom de l'imprimante Papillote ($PRINTER) : on relit sa
+configuration (langage, largeur, dpi, format) dans DATA_DIR/config.json, on
+rastérise le PDF avec poppler puis on encode avec le même code que la webapp
+(ESC/POS, ZPL, EPL2 ou TSPL). Les journaux vont sur stderr (règle CUPS)."""
+import glob, os, shutil, subprocess, sys, tempfile
+
+sys.path.insert(0, os.environ.get("PAPILLOTE_APP", "/app"))
+from PIL import Image, ImageOps  # noqa: E402
+import imprimantes  # noqa: E402
+
+
+def log(msg):
+    print(f"INFO: [papillote] {msg}", file=sys.stderr)
+
+
+def main():
+    if len(sys.argv) < 6:
+        print("ERROR: usage: papillote-filtre job user title copies options [file]", file=sys.stderr)
+        return 1
+    p = imprimantes.obtenir(os.environ.get("PRINTER", ""))
+    if not p:
+        print(f"ERROR: imprimante {os.environ.get('PRINTER')} absente de config.json", file=sys.stderr)
+        return 1
+    copies = max(1, int(sys.argv[4] or 1))
+    tmp = tempfile.mkdtemp(prefix="papillote_")
+    try:
+        pdf = os.path.join(tmp, "in.pdf")
+        if len(sys.argv) > 6:
+            shutil.copyfile(sys.argv[6], pdf)
+        else:
+            with open(pdf, "wb") as f:
+                shutil.copyfileobj(sys.stdin.buffer, f)
+        subprocess.run(["pdftoppm", "-r", str(p["dpi"]), "-gray", "-png", pdf,
+                        os.path.join(tmp, "p")], check=True)
+        pages = sorted(glob.glob(os.path.join(tmp, "p*.png")))
+        log(f"{p['nom']} : {len(pages)} page(s), {copies} copie(s)")
+        w, h = imprimantes.dimensions(p)
+        out = sys.stdout.buffer
+        for _ in range(copies):
+            for chemin in pages:
+                img = Image.open(chemin).convert("L")
+                if p["role"] == "ticket":
+                    img = img.resize((w, max(1, round(img.height * w / img.width))), Image.LANCZOS)
+                    img = ImageOps.crop(img, 0)
+                else:
+                    if (img.width > img.height) != (w > h):
+                        img = img.rotate(90, expand=True)
+                    img = ImageOps.pad(img, (w, h), color=255)
+                # Seuillage net (texte, codes-barres) plutôt que tramage
+                img = img.point(lambda v: 0 if v < 160 else 255)
+                out.write(imprimantes.encoder_image(p, img))
+        out.flush()
+        return 0
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

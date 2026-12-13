@@ -13,16 +13,24 @@ from PIL import Image, ImageOps
 
 log = logging.getLogger("dither")
 
-PROFILS = {
-    "zebra": {"w": 800, "h": 1200, "dpi": 203, "dpm": 8.0,
-              "gamma": 0.85, "nettete": 1.2},
-    "epson": {"w": 512, "h": 768,  "dpi": 180, "dpm": 7.087,
-              "gamma": 0.80, "nettete": 1.1},
-}
+# Réglages photo par défaut selon le type d'imprimante
+REGLAGES = {"etiquette": {"gamma": 0.85, "nettete": 1.2},
+            "ticket":    {"gamma": 0.80, "nettete": 1.1}}
+
+
+def profil(pid: str) -> dict:
+    """Format cible d'une imprimante configurée (Réglages)."""
+    import imprimantes
+    p = imprimantes.obtenir(pid)
+    if not p:
+        raise ValueError("Imprimante inconnue : choisissez-en une dans ⚙️ Réglages")
+    w, h = imprimantes.dimensions(p)
+    return {"w": w, "h": h, "dpi": p["dpi"], "dpm": p["dpi"] / 25.4,
+            "role": p["role"], **REGLAGES[p["role"]]}
 
 @dataclass
 class DitherParams:
-    printer: str = "zebra"
+    printer: str = ""
     fond: str = "clair"            # clair | sombre | aucun
     force_fond: float = 0.45
     nettete: float = 1.2
@@ -37,7 +45,7 @@ class DitherParams:
         défauts du profil imprimante pour gamma/netteté."""
         def f(k, d): return float(form.get(k, d) or d)
         return cls(
-            printer=form.get("printer", "zebra"),
+            printer=form.get("printer", ""),
             fond=form.get("fond", "clair"),
             force_fond=min(1.0, max(0.0, f("force_fond", 0.45))),
             nettete=f("nettete", profil["nettete"]),
@@ -48,7 +56,7 @@ class DitherParams:
         )
 
     def dims(self) -> tuple[int, int, int]:
-        p = PROFILS[self.printer]
+        p = profil(self.printer)
         h = round(self.hauteur_mm * p["dpm"]) if self.hauteur_mm > 0 else p["h"]
         return p["w"], h, p["dpi"]
 

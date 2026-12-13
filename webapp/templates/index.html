@@ -21,7 +21,12 @@
     <button data-tab="recettes" class="actif">🍳 Recettes</button>
     <button data-tab="images">🎨 Images</button>
     <button data-tab="autres">🧩 Autres</button>
+    <button data-tab="reglages" class="engrenage" title="Réglages">⚙️<span> Réglages</span></button>
   </nav>
+  <div class="bandeau" id="bandeauConfig" hidden>
+    🖨 Aucune imprimante configurée pour l'instant.
+    <button class="btn petit" onclick="onglet('reglages'); ajouterImprimante()">Ajouter une imprimante</button>
+  </div>
 
   <!-- ═══════════ RECETTES ═══════════ -->
   <section id="recettes" class="panneau actif">
@@ -80,10 +85,7 @@
       </div>
       <div class="ligne" style="margin-top:1rem">
         <label>Imprimante</label>
-        <select id="p_printer">
-          <option value="zebra">🦓 Zebra — étiquette 100×150 mm</option>
-          <option value="epson">🧾 Epson — ticket 80 mm</option>
-        </select>
+        <select id="p_printer"></select>
       </div>
       <details>
         <summary>⚙️ Options avancées</summary>
@@ -104,7 +106,7 @@
         <div class="ligne"><label>Gamma (gain de point)</label>
           <input type="range" id="p_gamma" min="0.6" max="1.1" step="0.01" value="0.85"
                  oninput="this.nextElementSibling.value=this.value"><output>0.85</output></div>
-        <div class="ligne"><label>Hauteur Epson (mm, 0=auto)</label>
+        <div class="ligne"><label>Hauteur sur rouleau (mm, 0 = auto)</label>
           <input type="number" id="p_hauteur_mm" value="0" min="0" max="500"></div>
         <div class="ligne"><label>Détourage IA</label>
           <input type="checkbox" id="p_ia" checked></div>
@@ -122,10 +124,8 @@
 
   <!-- ═══════════ GALERIE ═══════════ -->
   <section id="galerie" class="souspanneau">
-    <div class="soustabs">
+    <div class="soustabs" id="filtresGalerie">
       <button data-f="all" class="actif">Toutes</button>
-      <button data-f="zebra">🦓 Zebra</button>
-      <button data-f="epson">🧾 Epson</button>
     </div>
     <div class="grille" id="grille"></div>
     <div id="barreSel">
@@ -139,6 +139,16 @@
   <section id="autres" class="panneau">
     <div id="listePlugins"></div>
     <div id="logTickets"></div>
+  </section>
+
+  <!-- ═══════════ RÉGLAGES ═══════════ -->
+  <section id="reglages" class="panneau">
+    <div class="carte">
+      <div class="titre-section"><h2>🖨 Imprimantes</h2>
+        <button class="btn" onclick="ajouterImprimante()">＋ Ajouter</button></div>
+      <div id="listeImprimantes"></div>
+    </div>
+    <div class="carte form" id="preferences"></div>
   </section>
 </div>
 
@@ -161,6 +171,7 @@
 <script>const $ = s => document.querySelector(s);</script>
 <script src="/static/recettes.js"></script>
 <script src="/static/images.js"></script>
+<script src="/static/reglages.js"></script>
 <script>
 /* --- Navigation --- */
 function onglet(nom) {
@@ -168,6 +179,7 @@ function onglet(nom) {
   document.querySelector(`nav.onglets > button[data-tab="${nom}"]`).classList.add('actif');
   $('#' + nom).classList.add('actif');
   if (nom === 'autres') chargerPlugins();
+  if (nom === 'reglages') chargerReglages();
   localStorage.setItem('onglet', nom);
 }
 document.querySelectorAll('nav.onglets > button').forEach(b => b.onclick = () => onglet(b.dataset.tab));
@@ -178,7 +190,7 @@ document.querySelectorAll('.sousnav button').forEach(b => b.onclick = () => {
 });
 const ongletInitial = location.hash.startsWith('#recette=') ? 'recettes'
   : (location.hash.slice(1) || localStorage.getItem('onglet') || 'recettes');
-if (['recettes', 'images', 'autres'].includes(ongletInitial)) onglet(ongletInitial);
+if (['recettes', 'images', 'autres', 'reglages'].includes(ongletInitial)) onglet(ongletInitial);
 </script>
 </body>
 </html>

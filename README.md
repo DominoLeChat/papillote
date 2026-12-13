@@ -5,24 +5,37 @@
 <p align="center"><a href="https://github.com/DominoLeChat/papillote/actions/workflows/images.yml"><img src="https://github.com/DominoLeChat/papillote/actions/workflows/images.yml/badge.svg" alt="Images Docker"></a></p>
 
 <p align="center"><strong>Vos recettes sur ticket de caisse, vos photos sur étiquette.</strong><br>
-Un carnet de recettes avec un vrai moteur de recherche qui imprime sur une Epson TM-T88 (80 mm),
-un studio photo avec tramage et détourage IA pour Zebra (étiquettes 4×6"),
-et un serveur CUPS/AirPrint pour imprimer depuis l'iPhone et le Mac.</p>
+Un carnet de recettes avec un vrai moteur de recherche, un studio photo avec tramage et détourage IA,
+et AirPrint pour imprimer depuis l'iPhone et le Mac. Pour imprimantes à tickets (ESC/POS) et
+à étiquettes (Zebra ZPL/EPL2, TSPL, Dymo, Brother…). Une image, dix lignes de configuration.</p>
 
 <p align="center"><img src="docs/captures/recettes.png" alt="Le carnet de recettes" width="900"></p>
 
 ---
 
-## Sommaire
+## Installation
 
-- [Ce que ça fait](#ce-que-ça-fait)
-- [Installation avec Dockhand](#installation-avec-dockhand)
-- [Installation en ligne de commande](#installation-en-ligne-de-commande)
-- [Réglages](#réglages)
-- [Synchroniser ses favoris Marmiton](#synchroniser-ses-favoris-marmiton)
-- [Envoyer une recette depuis l'iPhone ou le Mac](#envoyer-une-recette-depuis-liphone-ou-le-mac)
-- [Matériel](#matériel)
-- [Développement](#développement)
+Dans **Dockhand** (Stacks → Ajouter), ou dans un fichier `compose.yaml` :
+
+```yaml
+services:
+  papillote:
+    image: ghcr.io/dominolechat/papillote:latest
+    network_mode: host   # AirPrint (Bonjour) et imprimantes réseau
+    privileged: true     # accès aux imprimantes USB et série
+    volumes:
+      - papillote:/data
+    restart: unless-stopped
+
+volumes:
+  papillote:
+```
+
+Déployez, ouvrez `http://<serveur>:8080`, puis **⚙️ Réglages → ＋ Ajouter** : Papillote détecte les
+imprimantes branchées en USB, en série ou sur le réseau, propose le bon modèle, et une page de test
+confirme que tout marche. C'est tout : aucune variable d'environnement, aucun fichier à éditer.
+
+> Image sans détourage IA, 10× plus légère : `ghcr.io/dominolechat/papillote:latest-lite`.
 
 ## Ce que ça fait
 
@@ -49,75 +62,52 @@ et un serveur CUPS/AirPrint pour imprimer depuis l'iPhone et le Mac.</p>
 
 | Recherche | Filtres | Sur téléphone |
 |---|---|---|
-| <img src="docs/captures/recherche.png" alt="Recherche"> | <img src="docs/captures/filtres.png" alt="Filtres"> | <img src="docs/captures/mobile.png" width="180" alt="Mobile"> <img src="docs/captures/mobile-fiche.png" width="180" alt="Mobile, fiche"> |
+| <img src="docs/captures/recherche.png" alt="Recherche"> | <img src="docs/captures/filtres.png" alt="Filtres"> | <img src="docs/captures/mobile.png" width="180" alt="Mobile"> <img src="docs/captures/mobile-reglages.png" width="180" alt="Mobile, réglages"> |
 
 ### 🎨 Onglet Images
 
-Le studio de tramage d'origine, inchangé : glisser des photos, détourage IA (rembg), tramage Atkinson ou
-Floyd-Steinberg calibré pour le papier thermique, galerie, impression bit-perfect sur la Zebra (EPL2, 800×1200 px)
-ou l'Epson (512 px de large).
+Glisser des photos, détourage IA (rembg), tramage Atkinson ou Floyd-Steinberg calibré pour le papier
+thermique, galerie, impression au point près sur n'importe quelle imprimante configurée, au bon format.
 
 <img src="docs/captures/images.png" alt="Studio d'images" width="700">
 
 ### 🧩 Onglet Autres
 
 Les tickets à thème : météo (Météo-France), sudoku, labyrinthe, morpion, feuille de score, citation, bande dessinée.
-Plus les routes `/ticket/wifi` et `/ticket/log` pour Home Assistant.
+Ils s'adaptent à la largeur du rouleau (58 ou 80 mm). Plus les routes `/ticket/wifi` et `/ticket/log` pour Home Assistant.
 
 <img src="docs/captures/autres.png" alt="Autres tickets" width="700">
 
-## Installation avec Dockhand
+## Imprimantes compatibles
 
-Les images sont publiques, construites automatiquement par GitHub Actions pour **amd64 et arm64**
-et publiées sur GHCR. Aucun compte ni jeton n'est nécessaire pour les télécharger.
+Tout se règle dans **⚙️ Réglages**. Chaque imprimante a un rôle : **tickets** (rouleau, pour les recettes
+et les tickets de l'onglet Autres) ou **étiquettes** (format fixe, pour les photos et les PDF).
 
-| Image | Contenu |
-|---|---|
-| `ghcr.io/dominolechat/papillote-web:latest` | Application web avec détourage IA (~1,2 Go) |
-| `ghcr.io/dominolechat/papillote-web:latest-lite` | Sans IA, 10× plus légère |
-| `ghcr.io/dominolechat/papillote-cups:latest` | CUPS + AirPrint, files `zebra` et `epson` |
-
-1. Dans Dockhand, **Stacks → Ajouter → depuis Git** :
-   - dépôt `https://github.com/DominoLeChat/papillote`,
-   - branche `main`, fichier `compose.yaml`.
-
-   Vous pouvez aussi créer une stack vide et y coller le contenu de [`compose.yaml`](compose.yaml).
-2. Dans l'onglet **Environment** de la stack, renseignez ce qui vous concerne (voir [Réglages](#réglages)),
-   par exemple vos coordonnées pour la météo.
-3. **Déployer.** L'application répond sur `http://<serveur>:8080`, l'administration CUPS sur `https://<serveur>:631`.
-
-Pour suivre les mises à jour, activez la synchro Git de la stack (ou un webhook) : chaque push sur `main`
-reconstruit les images, et un redéploiement récupère `latest`.
-
-> **Vous venez de l'ancienne version ?** La galerie était dans `./data`. Mettez `PAPILLOTE_DATA=/chemin/vers/data`
-> pour réutiliser ce dossier tel quel : la galerie et le modèle IA y sont repris, et le carnet de recettes s'y ajoute.
-
-## Installation en ligne de commande
-
-```bash
-git clone https://github.com/DominoLeChat/papillote && cd papillote
-docker compose up -d                                              # images GHCR
-docker compose -f compose.yaml -f compose.build.yaml up -d --build  # ou construction locale
-```
-
-## Réglages
-
-Toutes les variables sont facultatives.
-
-| Variable | Défaut | Rôle |
+| Modèle proposé | Langage | Exemples |
 |---|---|---|
-| `PAPILLOTE_VERSION` | `latest` | `latest-lite` pour l'image sans IA, ou une version (`1.0.0`) |
-| `PAPILLOTE_PORT` | `8080` | Port de l'interface web |
-| `PAPILLOTE_DATA` | volume `papillote-data` | Dossier des données (carnet, photos, galerie, modèle IA) |
-| `EPSON_DEVICE` | `/dev/ttyUSB0` | Adaptateur série de l'Epson |
-| `EPSON_BAUD` | `19200` | Doit correspondre aux DIP switches de l'imprimante |
-| `ZEBRA_SPEED` / `ZEBRA_DENSITY` | `1` / `12` | Vitesse et noirceur de la Zebra |
-| `CUPS_ADMIN_PASSWORD` | `print` | Mot de passe de l'utilisateur `admin` de CUPS |
-| `METEO_LAT` / `METEO_LON` / `METEO_VILLE` | Paris | Ville par défaut du ticket météo |
-| `WIFI_SSID` | `Invités` | Réseau affiché sur le ticket wifi |
-| `MARMITON_SYNC_HEURES` | `0` | Synchro automatique des favoris Marmiton toutes les N heures (0 = manuelle) |
-| `RECETTES_SOURCES` | sites FR | Liste JSON des sites interrogés par « Sur le web » (voir `webapp/recettes/recherche_web.py`) |
-| `OMP_NUM_THREADS` | `4` | Cœurs utilisés par le détourage IA |
+| Ticket 80 mm (576 points) | ESC/POS | Epson TM-T20, TM-T88V/VI, TM-m30, Xprinter, Munbyn, Rongta… |
+| Ticket 80 mm (512 points) | ESC/POS | Epson TM-T88II/III/IV |
+| Ticket 58 mm (384 points) | ESC/POS | Petites imprimantes 58 mm USB ou série |
+| Étiquettes Zebra 203 / 300 dpi | ZPL | GK420d, GX420d, ZD220, ZD420, ZD421, LP2844-Z… |
+| Étiquettes Zebra 203 dpi | EPL2 | LP2844, TLP2844 |
+| Étiquettes 203 dpi | TSPL | Munbyn, iDPRT, Xprinter XP-420B, HPRT, TSC… |
+| Autre imprimante | Pilote CUPS | Dymo LabelWriter, Brother P-touch/QL, imprimantes IPP Everywhere… |
+
+La largeur du rouleau, la taille des étiquettes, la résolution, la noirceur, la vitesse, la page de codes
+(accents) et le massicot sont réglables pour chaque imprimante.
+
+**Liaisons** : USB (`usb://…`, détecté automatiquement), série (`serial:/dev/ttyUSB0?baud=19200`,
+vitesse réglable selon les DIP switches) et réseau (`socket://192.168.1.50:9100`).
+
+<img src="docs/captures/reglages-imprimantes.png" alt="Réglages des imprimantes" width="800">
+
+<img src="docs/captures/reglages-modifier.png" alt="Modifier une imprimante" width="560">
+
+### AirPrint (iPhone, iPad, Mac)
+
+Chaque imprimante est partagée en AirPrint (désactivable). Depuis l'iPhone, **Partager → Imprimer**
+puis choisissez-la : un PDF d'étiquette UPS part sur la Zebra, un document sur l'imprimante à tickets,
+recadré au bon format.
 
 ## Synchroniser ses favoris Marmiton
 
@@ -133,7 +123,7 @@ Toutes les recettes du carnet arrivent en ❤ favori. Une recette déjà présen
 sans toucher à vos notes, étiquettes et commentaires. Quand le cookie expire, la synchro l'indique : recollez-en un neuf.
 Le cookie reste sur votre serveur, dans `recettes.db`.
 
-<img src="docs/captures/reglages.png" alt="Synchro Marmiton" width="700">
+<img src="docs/captures/marmiton.png" alt="Synchro Marmiton" width="700">
 
 ## Envoyer une recette depuis l'iPhone ou le Mac
 
@@ -142,15 +132,14 @@ Le cookie reste sur votre serveur, dans `recettes.db`.
 - **Raccourci iOS** : créez un raccourci qui *reçoit des URL depuis la feuille de partage*, puis *Ouvrir l'URL*
   `http://<serveur>:8080/ajouter?url=[Entrée du raccourci]`. Ajoutez `&imprimer=1` pour imprimer dans la foulée.
 
-## Matériel
+## Mettre à jour, sauvegarder, migrer
 
-| Imprimante | Liaison | Langage | File CUPS |
-|---|---|---|---|
-| Epson TM-T88II | Série via adaptateur USB CH340, DTR/DSR | ESC/POS, 512 px, 42 colonnes | `epson` (filtre maison `pdftoescpos`) |
-| Zebra LP2844 | USB | EPL2, 203 dpi, 4×6" | `zebra` |
-
-Les tickets de recettes partent directement sur le port série (sans passer par CUPS) pour un texte en police
-native, net et rapide. Les deux files CUPS sont partagées en AirPrint pour imprimer des PDF depuis l'iPhone et le Mac.
+- **Mettre à jour** : redéployez la stack (Dockhand : *Pull & redeploy*). Les images sont reconstruites à chaque modification.
+- **Sauvegarder** : tout est dans le volume `papillote` (carnet de recettes, photos, galerie, réglages, file CUPS).
+  Le carnet s'exporte aussi en JSON depuis le menu ＋ de l'onglet Recettes.
+- **Vous venez de l'ancienne version (deux conteneurs)** ? Remplacez `papillote:/data` par le chemin de votre
+  ancien dossier `data` (par exemple `/srv/print/data:/data`) : la galerie et le modèle IA sont repris.
+  Ajoutez ensuite vos imprimantes dans les Réglages.
 
 ## Développement
 
@@ -160,14 +149,19 @@ pip install -r webapp/requirements.txt pytest
 pytest                                    # tests
 DATA_DIR=/tmp/demo python scripts/demo.py # carnet de démonstration (captures d'écran)
 DATA_DIR=/tmp/demo PORT=8080 python webapp/app.py
+
+# Image Docker construite localement
+docker compose -f compose.yaml -f compose.build.yaml up -d --build
 ```
 
 ```
+Dockerfile          image unique : application + CUPS + AirPrint
+docker/             démarrage du conteneur et filtre CUPS générique (PDF -> ESC/POS, ZPL, EPL2, TSPL)
 webapp/
-  app.py            serveur Flask (images, galerie, plugins)
+  app.py            serveur Flask (images, galerie, plugins, réglages)
+  imprimantes.py    modèles, configuration, encodage et envoi aux imprimantes
   recettes/         onglet Recettes : base SQLite + FTS5, import, recherche web, Marmiton, mise en page du ticket
   plugins/          tickets de l'onglet Autres (un fichier = un ticket)
   static/           interface (recettes.js, images.js, app.css)
-cups/               image CUPS + AirPrint
-compose.yaml        stack pour Dockhand / docker compose
+compose.yaml        la stack
 ```

@@ -2,6 +2,8 @@
 
 <h1 align="center">Papillote</h1>
 
+<p align="center"><a href="https://github.com/DominoLeChat/papillote/actions/workflows/images.yml"><img src="https://github.com/DominoLeChat/papillote/actions/workflows/images.yml/badge.svg" alt="Images Docker"></a></p>
+
 <p align="center"><strong>Vos recettes sur ticket de caisse, vos photos sur étiquette.</strong><br>
 Un carnet de recettes avec un vrai moteur de recherche qui imprime sur une Epson TM-T88 (80 mm),
 un studio photo avec tramage et détourage IA pour Zebra (étiquettes 4×6"),
@@ -66,7 +68,8 @@ Plus les routes `/ticket/wifi` et `/ticket/log` pour Home Assistant.
 
 ## Installation avec Dockhand
 
-Les images sont construites automatiquement par GitHub Actions pour **amd64 et arm64** et publiées sur GHCR :
+Les images sont publiques, construites automatiquement par GitHub Actions pour **amd64 et arm64**
+et publiées sur GHCR. Aucun compte ni jeton n'est nécessaire pour les télécharger.
 
 | Image | Contenu |
 |---|---|
@@ -74,16 +77,14 @@ Les images sont construites automatiquement par GitHub Actions pour **amd64 et a
 | `ghcr.io/dominolechat/papillote-web:latest-lite` | Sans IA, 10× plus légère |
 | `ghcr.io/dominolechat/papillote-cups:latest` | CUPS + AirPrint, files `zebra` et `epson` |
 
-1. **Accès aux images.** Le dépôt est privé, donc les images aussi. Deux possibilités :
-   - rendre les deux paquets publics (GitHub → *Packages* → `papillote-web` / `papillote-cups` → *Package settings* → *Change visibility*) ;
-   - ou, dans Dockhand, *Settings → Registries*, ajouter `ghcr.io` avec votre identifiant GitHub
-     et un [jeton](https://github.com/settings/tokens) ayant le droit `read:packages`.
-2. Dans Dockhand, **Stacks → Ajouter → depuis Git** :
-   - dépôt `https://github.com/DominoLeChat/papillote` (avec un jeton `repo` s'il est privé),
+1. Dans Dockhand, **Stacks → Ajouter → depuis Git** :
+   - dépôt `https://github.com/DominoLeChat/papillote`,
    - branche `main`, fichier `compose.yaml`.
-3. Dans l'onglet **Environment** de la stack, renseignez ce qui vous concerne (voir [Réglages](#réglages)),
+
+   Vous pouvez aussi créer une stack vide et y coller le contenu de [`compose.yaml`](compose.yaml).
+2. Dans l'onglet **Environment** de la stack, renseignez ce qui vous concerne (voir [Réglages](#réglages)),
    par exemple vos coordonnées pour la météo.
-4. **Déployer.** L'application répond sur `http://<serveur>:8080`, l'administration CUPS sur `https://<serveur>:631`.
+3. **Déployer.** L'application répond sur `http://<serveur>:8080`, l'administration CUPS sur `https://<serveur>:631`.
 
 Pour suivre les mises à jour, activez la synchro Git de la stack (ou un webhook) : chaque push sur `main`
 reconstruit les images, et un redéploiement récupère `latest`.

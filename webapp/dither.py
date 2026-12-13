@@ -5,7 +5,7 @@ photo2zebra.py). Même algorithme, paramétré par DitherParams, opère en
 mémoire (PIL in -> PIL out)."""
 from __future__ import annotations
 import logging
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, replace
 
 import numpy as np
 import cv2
@@ -25,7 +25,7 @@ def profil(pid: str) -> dict:
     if not p:
         raise ValueError("Imprimante inconnue : choisissez-en une dans ⚙️ Réglages")
     w, h = imprimantes.dimensions(p)
-    return {"w": w, "h": h, "dpi": p["dpi"], "dpm": p["dpi"] / 25.4,
+    return {"w": w, "h": h, "dpi": p["dpi"], "dpm": p["dpi"] / 25.4, "nom": p["nom"],
             "role": p["role"], **REGLAGES[p["role"]]}
 
 @dataclass
@@ -33,31 +33,42 @@ class DitherParams:
     printer: str = ""
     fond: str = "clair"            # clair | sombre | aucun
     force_fond: float = 0.45
-    nettete: float = 1.2
-    gamma: float = 0.85
+    nettete: float | None = 1.2
+    gamma: float | None = 0.85
     dither: str = "auto"           # auto | atkinson | floyd
     sans_ia: bool = False
     hauteur_mm: float = 0          # 0 = hauteur du profil (Epson : rouleau libre)
 
     @classmethod
-    def depuis_form(cls, form, profil: dict) -> "DitherParams":
-        """Construit les paramètres depuis un formulaire web, avec les
-        défauts du profil imprimante pour gamma/netteté."""
-        def f(k, d): return float(form.get(k, d) or d)
+    def depuis_form(cls, form, profil: dict | None = None) -> "DitherParams":
+        """Paramètres depuis un formulaire web. Sans profil, la netteté et le
+        gamma absents du formulaire restent à None : chaque imprimante
+        prendra alors ses propres réglages par défaut (voir pour())."""
+        def f(k, d):
+            v = form.get(k)
+            return float(v) if v not in (None, "") else d
         return cls(
             printer=form.get("printer", ""),
             fond=form.get("fond", "clair"),
             force_fond=min(1.0, max(0.0, f("force_fond", 0.45))),
-            nettete=f("nettete", profil["nettete"]),
-            gamma=f("gamma", profil["gamma"]),
+            nettete=f("nettete", profil["nettete"] if profil else None),
+            gamma=f("gamma", profil["gamma"] if profil else None),
             dither=form.get("dither", "auto"),
             sans_ia=form.get("sans_ia") in ("1", "true", "on"),
             hauteur_mm=f("hauteur_mm", 0),
         )
 
+    def pour(self, pid: str) -> "DitherParams":
+        """Copie pour une imprimante, avec ses réglages par défaut si besoin."""
+        pr = profil(pid)
+        return replace(self, printer=pid,
+                       nettete=pr["nettete"] if self.nettete is None else self.nettete,
+                       gamma=pr["gamma"] if self.gamma is None else self.gamma)
+
     def dims(self) -> tuple[int, int, int]:
         p = profil(self.printer)
-        h = round(self.hauteur_mm * p["dpm"]) if self.hauteur_mm > 0 else p["h"]
+        # La hauteur libre ne vaut que pour un rouleau de tickets
+        h = round(self.hauteur_mm * p["dpm"]) if self.hauteur_mm > 0 and p["role"] == "ticket" else p["h"]
         return p["w"], h, p["dpi"]
 
 
@@ -158,29 +169,53 @@ def _tramer(gris, algo, prog=None):
 
 
 # --- API publique -------------------------------------------------------------
-def process(img: Image.Image, p: DitherParams, cb=None) -> Image.Image:
-    """cb(etape: str, fraction: float) est appelé à chaque étape."""
-    def note(etape, frac):
-        if cb: cb(etape, frac)
-
-    W, H, dpi = p.dims()
+def _preparer(img: Image.Image, p: DitherParams, note):
     note("Orientation", 0.02)
     img = _orienter(img)
     note("Détourage IA du sujet", 0.05)
-    masque = None if p.sans_ia else _masque_sujet(img)
-    note("Recadrage intelligent", 0.35)
-    bgr, masque = _recadrer(img, masque, W, H)
-    note("Traitement du fond", 0.42)
-    bgr = _fond(bgr, masque, p.fond, p.force_fond)
-    note("Optimisation HDR locale (CLAHE)", 0.48)
+    return img, (None if p.sans_ia else _masque_sujet(img))
+
+
+def _rendre(img, masque, p: DitherParams, note, a: float, b: float) -> Image.Image:
+    """Recadrage → tramage pour une imprimante ; progression de a à b."""
+    def n(etape, f): note(etape, a + (b - a) * f)
+    W, H, dpi = p.dims()
+    n("Recadrage intelligent", 0.0)
+    bgr, m = _recadrer(img, masque, W, H)
+    n("Traitement du fond", 0.1)
+    bgr = _fond(bgr, m, p.fond, p.force_fond)
+    n("Optimisation HDR locale (CLAHE)", 0.2)
     bgr = _clahe(bgr)
-    note("Accentuation de la netteté", 0.55)
+    n("Accentuation de la netteté", 0.3)
     bgr = _accentuer(bgr, p.nettete)
     gris = _gamma(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY), p.gamma)
-    note("Tramage 1-bit", 0.60)
-    out = _tramer(gris, p.dither,
-                  lambda f: note("Tramage 1-bit", 0.60 + 0.38 * f))
+    n("Tramage 1-bit", 0.4)
+    out = _tramer(gris, p.dither, lambda f: n("Tramage 1-bit", 0.4 + 0.6 * f))
     out.info["dpi"] = (dpi, dpi)
+    return out
+
+
+def process(img: Image.Image, p: DitherParams, cb=None) -> Image.Image:
+    """cb(etape: str, fraction: float) est appelé à chaque étape."""
+    return process_multi(img, p, [p.printer], cb)[p.printer]
+
+
+def process_multi(img: Image.Image, p: DitherParams, imprimantes: list[str],
+                  cb=None) -> dict[str, Image.Image]:
+    """Une version tramée par imprimante. Le détourage IA (le plus long) n'est
+    fait qu'une fois, puis chaque format est recadré et tramé à part."""
+    def note(etape, frac):
+        if cb: cb(etape, frac)
+    if not imprimantes:
+        raise ValueError("Aucune imprimante : ajoutez-en une dans ⚙️ Réglages")
+    base, masque = _preparer(img, p, note)
+    out, n = {}, len(imprimantes)
+    for k, pid in enumerate(imprimantes):
+        pp = p.pour(pid)
+        nom = profil(pid)["nom"]
+        out[pid] = _rendre(base, masque, pp,
+                           lambda e, f: note(f"{nom} : {e}" if n > 1 else e, f),
+                           0.35 + 0.65 * k / n, 0.35 + 0.65 * (k + 1) / n)
     note("Terminé", 1.0)
     return out
 

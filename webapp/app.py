@@ -59,22 +59,48 @@ def imprimer_png(img: Image.Image, nom: str, force: str = "auto") -> dict:
     return {"printer": p["id"], "job": job}
 
 # ============================================================ GALERIE
+# Un élément = une photo et une version tramée par imprimante :
+#   {id, name, date, ext, params, versions: [{printer, fichier, w, h}]}
+# Les anciens éléments (une seule version « {id}_dith.png ») sont lus tels quels.
 def _meta_path(iid): return GALERIE / f"{iid}.json"
 
-def _meta_printer(iid) -> str:
-    try:
-        return json.loads(_meta_path(iid).read_text()).get("printer", "auto")
-    except Exception:
-        return "auto"
+def lire_item(iid) -> dict:
+    m = json.loads(_meta_path(iid).read_text())
+    if "versions" not in m:
+        m["versions"] = [{"printer": m.get("printer", "auto"), "fichier": f"{iid}_dith.png",
+                          "w": m.get("w"), "h": m.get("h")}]
+    return m
 
-def creer_item(nom, original: bytes, ext, dithered: Image.Image, params) -> dict:
+def version(item: dict, printer: str = "") -> dict:
+    """Version pour une imprimante (sinon la première)."""
+    vs = item["versions"]
+    if printer and printer != "auto":
+        v = next((v for v in vs if v["printer"] == printer), None)
+        if not v and len(vs) == 1 and vs[0]["fichier"].endswith("_dith.png"):
+            return dict(vs[0], printer=printer)      # ancien élément : tel quel
+        if not v:
+            nom = (imprimantes.obtenir(printer) or {}).get("nom", printer)
+            raise ValueError(f"Pas de version pour {nom} : ré-importez la photo "
+                             "pour la générer")
+        return v
+    return vs[0]
+
+def imprimer_item(iid: str, printer: str = "") -> dict:
+    v = version(lire_item(iid), printer)
+    img = Image.open(GALERIE / v["fichier"]); img.load()
+    return imprimer_png(img, iid, v["printer"])
+
+def creer_item(nom, original: bytes, ext, rendus: dict, params) -> dict:
     iid = f"{int(time.time())}_{uuid.uuid4().hex[:6]}"
     (GALERIE / f"{iid}_orig{ext}").write_bytes(original)
-    dpi = dithered.info.get("dpi", (203, 203))
-    dithered.save(GALERIE / f"{iid}_dith.png", dpi=dpi, optimize=True)
+    versions = []
+    for pid, img in rendus.items():
+        fichier = f"{iid}_dith_{pid}.png"
+        img.save(GALERIE / fichier, dpi=img.info.get("dpi", (203, 203)), optimize=True)
+        versions.append({"printer": pid, "fichier": fichier, "w": img.width, "h": img.height})
+    p = dither.params_dict(params); p.pop("printer", None)
     meta = {"id": iid, "name": nom, "date": time.strftime("%d/%m/%Y %H:%M"),
-            "printer": params.printer, "w": dithered.width, "h": dithered.height,
-            "params": dither.params_dict(params), "ext": ext}
+            "params": p, "ext": ext, "versions": versions}
     _meta_path(iid).write_text(json.dumps(meta, ensure_ascii=False))
     return meta
 
@@ -89,15 +115,19 @@ def api_dither():
     ext = Path(f.filename).suffix.lower()
     if ext not in (".jpg", ".jpeg", ".png", ".webp"):
         return jsonify(ok=False, error="Formats : JPG, PNG, WebP"), 415
-    printer = request.form.get("printer", "")
+    # Une version par imprimante configurée (ou seulement celles demandées)
+    voulues = [x for x in request.form.get("printers", "").split(",") if x]
+    cibles = [i["id"] for i in imprimantes.liste() if not voulues or i["id"] in voulues]
+    if not cibles:
+        return jsonify(ok=False, error="Aucune imprimante : ajoutez-en une dans ⚙️ Réglages"), 400
     try:
-        p = dither.DitherParams.depuis_form(request.form, dither.profil(printer))
+        p = dither.DitherParams.depuis_form(request.form)
     except ValueError as exc:
         return jsonify(ok=False, error=str(exc)), 400
     jid = uuid.uuid4().hex[:10]
     JOBS[jid] = {"status": "queued", "stage": "En file d'attente",
                  "progress": 0.0, "name": f.filename}
-    FILE.put((jid, f.read(), ext, f.filename, p))
+    FILE.put((jid, f.read(), ext, f.filename, p, cibles))
     return jsonify(ok=True, job=jid)
 
 @app.route("/api/job/<jid>")
@@ -111,20 +141,18 @@ def api_job(jid):
 # --- Impression par lot (galerie multi-sélection + "tout imprimer") ----------
 @app.route("/api/print-batch", methods=["POST"])
 def api_print_batch():
-    ids = (request.get_json(silent=True) or {}).get("ids", [])
+    d = request.get_json(silent=True) or {}
     resultats = []
-    for iid in ids:
+    for iid in d.get("ids", []):
         try:
-            img = Image.open(GALERIE / f"{iid}_dith.png"); img.load()
-            r = imprimer_png(img, iid, _meta_printer(iid))
-            resultats.append({"id": iid, "ok": True, **r})
+            resultats.append({"id": iid, "ok": True, **imprimer_item(iid, d.get("printer", ""))})
         except Exception as exc:
             resultats.append({"id": iid, "ok": False, "error": str(exc)})
     return jsonify(ok=all(r["ok"] for r in resultats), resultats=resultats)
 
 @app.route("/api/gallery")
 def api_gallery():
-    items = [json.loads(m.read_text()) for m in GALERIE.glob("*.json")]
+    items = [lire_item(m.stem) for m in GALERIE.glob("*.json")]
     return jsonify(items=sorted(items, key=lambda i: i["id"], reverse=True))
 
 @app.route("/gallery/<path:fichier>")
@@ -133,9 +161,11 @@ def servir(fichier):
 
 @app.route("/api/item/<iid>/print", methods=["POST"])
 def api_print_item(iid):
+    if not re.fullmatch(r"[0-9]+_[0-9a-f]{6}", iid):
+        return jsonify(ok=False, error="id invalide"), 400
+    printer = (request.get_json(silent=True) or {}).get("printer", "")
     try:
-        img = Image.open(GALERIE / f"{iid}_dith.png"); img.load()
-        return jsonify(ok=True, **imprimer_png(img, iid, _meta_printer(iid)))
+        return jsonify(ok=True, **imprimer_item(iid, printer))
     except Exception as exc:
         return jsonify(ok=False, error=str(exc)), 422
 
@@ -260,14 +290,14 @@ FILE = qmod.Queue()
 def _worker():
     """Worker unique : sérialise les entraînements CPU (dithering + IA)."""
     while True:
-        jid, brut, ext, nom, p = FILE.get()
+        jid, brut, ext, nom, p, cibles = FILE.get()
         j = JOBS[jid]
         j.update(status="processing", stage="Démarrage", progress=0.0)
         try:
             img = Image.open(io.BytesIO(brut)); img.load()
-            res = dither.process(img, p,
+            rendus = dither.process_multi(img, p, cibles,
                     cb=lambda s, f: j.update(stage=s, progress=round(f, 3)))
-            meta = creer_item(nom, brut, ext, res, p)
+            meta = creer_item(nom, brut, ext, rendus, p)
             j.update(status="done", item=meta, progress=1.0)
         except Exception as exc:
             j.update(status="error", error=str(exc))

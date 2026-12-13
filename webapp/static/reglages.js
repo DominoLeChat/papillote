@@ -14,11 +14,14 @@ async function chargerConfig() {
 }
 
 function remplirSelectStudio() {
-  const sel = $('#p_printer'); if (!sel) return;
-  const v = sel.value || CONFIG.etiquette || CONFIG.ticket;
-  sel.innerHTML = CONFIG.imprimantes.map(p =>
-    `<option value="${esc(p.id)}" ${p.id === v ? 'selected' : ''}>${p.role === 'ticket' ? '🧾' : '🏷'} ${esc(p.nom)} · ${esc(p.resume)}</option>`
-  ).join('') || '<option value="">Aucune imprimante (⚙️ Réglages)</option>';
+  const zone = $('#p_cibles'); if (!zone) return;
+  const avant = new Set([...zone.querySelectorAll('input:not(:checked)')].map(c => c.value));
+  zone.innerHTML = CONFIG.imprimantes.length
+    ? '<span class="doux">Versions préparées pour</span>' + CONFIG.imprimantes.map(p => `
+      <label class="puce"><input type="checkbox" value="${esc(p.id)}" ${avant.has(p.id) ? '' : 'checked'}>
+        ${p.role === 'ticket' ? '🧾' : '🏷'} ${esc(p.nom)}</label>`).join('')
+    : '<span class="doux">Aucune imprimante : ajoutez-en une dans ⚙️ Réglages</span>';
+  if (typeof majToutImprimer === 'function') majToutImprimer();
 }
 
 async function chargerReglages() {

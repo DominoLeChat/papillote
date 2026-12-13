@@ -83,10 +83,7 @@
         <small>JPG, PNG, WebP — traitement en file d'attente</small>
         <input type="file" id="fichiers" accept=".jpg,.jpeg,.png,.webp" multiple hidden>
       </div>
-      <div class="ligne" style="margin-top:1rem">
-        <label>Imprimante</label>
-        <select id="p_printer"></select>
-      </div>
+      <div class="cibles" id="p_cibles" title="Une version tramée est préparée pour chaque imprimante cochée"></div>
       <details>
         <summary>⚙️ Options avancées</summary>
         <div class="ligne"><label>Tramage</label>
@@ -101,10 +98,10 @@
           <input type="range" id="p_force_fond" min="0" max="1" step="0.05" value="0.45"
                  oninput="this.nextElementSibling.value=this.value"><output>0.45</output></div>
         <div class="ligne"><label>Netteté</label>
-          <input type="range" id="p_nettete" min="0" max="2.5" step="0.1" value="1.2"
+          <input type="range" id="p_nettete" onchange="this.dataset.touche=1" min="0" max="2.5" step="0.1" value="1.2"
                  oninput="this.nextElementSibling.value=this.value"><output>1.2</output></div>
         <div class="ligne"><label>Gamma (gain de point)</label>
-          <input type="range" id="p_gamma" min="0.6" max="1.1" step="0.01" value="0.85"
+          <input type="range" id="p_gamma" onchange="this.dataset.touche=1" min="0.6" max="1.1" step="0.01" value="0.85"
                  oninput="this.nextElementSibling.value=this.value"><output>0.85</output></div>
         <div class="ligne"><label>Hauteur sur rouleau (mm, 0 = auto)</label>
           <input type="number" id="p_hauteur_mm" value="0" min="0" max="500"></div>
@@ -117,7 +114,7 @@
       <strong>Résultats de la session</strong>
       <div class="grille" id="resultats" style="margin-top:1rem"></div>
       <div style="text-align:center; margin-top:1rem">
-        <button class="btn" onclick="toutImprimer(this)">🖨 Tout imprimer</button>
+        <span id="toutImprimer"></span>
       </div>
     </div>
   </section>

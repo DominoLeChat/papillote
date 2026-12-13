@@ -112,7 +112,7 @@ def creer_item(nom, original: bytes, ext, rendus: dict, params) -> dict:
 
 # ============================================================ ROUTES
 # ============================================================ CONNEXION
-PUBLIC = ("/connexion", "/api/connexion", "/api/premier-compte", "/static/")
+PUBLIC = ("/connexion", "/api/connexion", "/api/premier-compte", "/api/sante", "/static/")
 ADMIN = ("/api/reglages", "/api/comptes")
 
 
@@ -193,6 +193,12 @@ def _avec_cookie(rep, jeton: str):
     rep.set_cookie(comptes.COOKIE, jeton, max_age=comptes.DUREE_SESSION, httponly=True,
                    secure=request.is_secure, samesite="Lax", path="/")
     return rep
+
+
+@app.get("/api/sante")
+def api_sante():
+    """Pour le HEALTHCHECK Docker : ne dévoile rien."""
+    return jsonify(ok=True)
 
 
 @app.get("/connexion")

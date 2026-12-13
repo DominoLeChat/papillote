@@ -102,3 +102,7 @@ def test_premier_compte_seulement_en_local(client):
     r = _post(client, "/api/premier-compte", {"nom": "admin", "mdp": "12345678"},
               headers={"X-Forwarded-For": "192.168.1.20"})
     assert r.json["ok"]
+
+
+def test_sante_publique(client):
+    assert client.get("/api/sante").json == {"ok": True}

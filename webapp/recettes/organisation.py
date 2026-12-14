@@ -163,3 +163,86 @@ def courses_pdf():
 def recette_cuisinee(rid):
     db.marquer_cuisinee(rid)
     return jsonify(ok=True, recette=db.obtenir(rid))
+
+
+# ════════════════════════════════════════════════════════════ frigo et idées
+from . import suggestions, recherche_web  # noqa: E402
+
+
+@bp.get("/api/frigo")
+def frigo_lister():
+    return jsonify(ok=True, frigo=suggestions.stock())
+
+
+@bp.post("/api/frigo")
+def frigo_ajouter():
+    return jsonify(ok=True, frigo=suggestions.ajouter_stock((request.get_json(force=True) or {}).get("texte", "")))
+
+
+@bp.delete("/api/frigo/<int:iid>")
+def frigo_retirer(iid):
+    return jsonify(ok=True, frigo=suggestions.retirer_stock(iid))
+
+
+@bp.post("/api/frigo/vider")
+def frigo_vider():
+    return jsonify(ok=True, frigo=suggestions.retirer_stock(tout=True))
+
+
+@bp.post("/api/courses/ranger")
+def courses_ranger():
+    r = suggestions.ranger_courses()
+    return jsonify(ok=True, articles=courses.lister(), **r)
+
+
+@bp.get("/api/idees")
+def idees():
+    mois = aujourdhui().month
+    return jsonify(ok=True, **suggestions.idees(mois), frigo=suggestions.stock(),
+                   avec_le_frigo=suggestions.avec_le_frigo())
+
+
+@bp.get("/api/idees/web")
+def idees_web():
+    """Nouvelles recettes sur le web, inspirées des goûts et de la saison."""
+    requetes = suggestions.requetes_web(aujourdhui().month)
+    vus, res = set(), []
+    for q in requetes:
+        for r in recherche_web.chercher(q)["resultats"][:6]:
+            if r["url"] not in vus:
+                vus.add(r["url"])
+                res.append({**r, "requete": q})
+    connues = db.urls_connues([r["url"] for r in res])
+    res = [r for r in res if r["url"] not in connues]      # seulement des nouveautés
+    return jsonify(ok=True, requetes=requetes, resultats=res[:12])
+
+
+@bp.get("/api/idees/surprise")
+def idees_surprise():
+    r = suggestions.surprise()
+    return jsonify(ok=True, recette=r) if r else _err(ValueError("Le carnet est vide"), 404)
+
+
+@bp.post("/api/idees/manquants/<int:rid>")
+def idees_manquants(rid):
+    """Ajoute aux courses ce qui manque (d'après le frigo) pour une recette."""
+    r = db.obtenir(rid)
+    if not r:
+        return _err(ValueError("Introuvable"), 404)
+    st = {s["produit"] for s in suggestions.stock()}
+    n = 0
+    for ligne in r["ingredients"]:
+        a = courses.analyser(ligne)
+        p = suggestions.canon(a["nom"]) if a["nom"] else ""
+        if p and p not in suggestions.BASIQUES and not suggestions._correspond(st, p):
+            if courses.ajouter(ligne, 1.0, r["titre"]):
+                n += 1
+    return jsonify(ok=True, articles=n)
+
+
+@bp.post("/api/planning/remplir")
+def planning_remplir():
+    d = request.get_json(silent=True) or {}
+    moments = [m for m in d.get("moments", ["soir"]) if m in planning.MOMENTS] or ["soir"]
+    ajoutes = suggestions.remplir_semaine(_debut(), moments, aujourdhui().isoformat())
+    return jsonify(ok=True, ajoutes=len(ajoutes))

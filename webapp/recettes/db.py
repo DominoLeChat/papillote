@@ -76,6 +76,9 @@ CREATE TABLE IF NOT EXISTS courses (
   id INTEGER PRIMARY KEY AUTOINCREMENT, texte TEXT NOT NULL, cle TEXT DEFAULT '',
   qtes TEXT DEFAULT '{}', rayon TEXT DEFAULT 'Autres', recettes TEXT DEFAULT '[]',
   coche INTEGER DEFAULT 0, ordre REAL DEFAULT 0, cree_le INTEGER);
+-- Frigo et placard : ce qu'il reste à la maison (pour les suggestions)
+CREATE TABLE IF NOT EXISTS frigo (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, texte TEXT NOT NULL, produit TEXT DEFAULT '', ajoute_le INTEGER);
 """
 
 # Colonnes ajoutées après coup (ALTER TABLE si la base est plus ancienne)

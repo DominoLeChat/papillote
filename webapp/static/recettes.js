@@ -127,7 +127,13 @@ async function chercherWeb() {
     const j = await api('/api/recettes/web?q=' + encodeURIComponent(q));
     $('#r_web_bilan').textContent = j.sources.map(s => `${s.nom} ${s.n}`).join(' · ');
     R.web = j.resultats;
-    $('#r_web_grille').innerHTML = j.resultats.map((r, i) => `
+    $('#r_web_grille').innerHTML = j.resultats.map(carteWeb).join('') || '<div class="vide-liste" style="grid-column:1/-1">Aucun résultat sur les sites de recettes.</div>';
+    observerVignettes();
+  } catch (e) { $('#r_web_bilan').textContent = '❌ ' + e.message; }
+}
+
+function carteWeb(r, i) {
+  return `
       <div class="carte-r" data-i="${i}" onclick="apercuWeb(${i})">
         <div class="photo chargement"></div>
         <span class="badge">${esc(r.source)}</span>
@@ -137,9 +143,7 @@ async function chercherWeb() {
                  : `<button class="btn sec" onclick="ajouterWeb(${i}, this)" title="Ajouter au carnet">＋<span class="lib"> Carnet</span></button>`}
           ${imprimanteRecette() ? `<button class="btn" onclick="imprimerWeb(${i}, this)">🖨</button>` : ''}
         </div>
-      </div>`).join('') || '<div class="vide-liste" style="grid-column:1/-1">Aucun résultat sur les sites de recettes.</div>';
-    observerVignettes();
-  } catch (e) { $('#r_web_bilan').textContent = '❌ ' + e.message; }
+      </div>`;
 }
 
 /* Photos, temps et note des résultats web : récupérés par le serveur
@@ -151,12 +155,12 @@ function observerVignettes() {
     if (!e.isIntersecting) return;
     VIGNETTES.obs.unobserve(e.target); VIGNETTES.file.push(e.target); pomperVignettes();
   }), { rootMargin: '300px' });
-  document.querySelectorAll('#r_web_grille .carte-r[data-i]').forEach(c => VIGNETTES.obs.observe(c));
+  document.querySelectorAll('#r_web_grille .carte-r[data-i], #id_web_grille .carte-r[data-i]').forEach(c => VIGNETTES.obs.observe(c));
   if (['note', 'rapide'].includes($('#f_tri').value)) chargerToutesVignettes();
 }
 /* Trier par note ou par temps demande les infos de tous les résultats, pas seulement des visibles */
 function chargerToutesVignettes() {
-  document.querySelectorAll('#r_web_grille .carte-r[data-i]').forEach(c => {
+  document.querySelectorAll('#r_web_grille .carte-r[data-i], #id_web_grille .carte-r[data-i]').forEach(c => {
     if (c.dataset.demandee) return;
     VIGNETTES.obs?.unobserve(c); VIGNETTES.file.push(c);
   });

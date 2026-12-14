@@ -42,7 +42,7 @@ _MOTS = {
     "Épices et condiments": """sel, poivre, moutarde, ketchup, mayonnaise, sauce soja, nuoc-mam, tabasco, harissa,
         cumin, curry, paprika, piment, muscade, cannelle, vanille, gousse de vanille, clou de girofle, cardamome,
         curcuma, safran, herbes de provence, thym, romarin, laurier, origan, quatre-epices, gingembre en poudre,
-        ras el hanout, fleur de sel, badiane, anis, colombo, sauce worcestershire, piment d'espelette""",
+        ras el hanout, noix de muscade, fleur de sel, badiane, anis, colombo, sauce worcestershire, piment d'espelette""",
     "Surgelés": "surgele, glace, sorbet, petits pois surgeles",
     "Boissons": "vin, biere, jus, cidre, rhum, cognac, porto, calvados, kirsch, champagne, grand marnier, cointreau",
     "Maison": "papier cuisson, papier aluminium, film alimentaire, sac congelation",
@@ -90,11 +90,26 @@ def cle(nom: str) -> str:
 _INDEX_CLES = [(" " + " ".join(_singulier(x) for x in mot.split()) + " ", r) for mot, r in _INDEX]
 
 
-def rayon(nom: str) -> str:
+def _meilleur(nom: str) -> tuple[str, str] | None:
     """Le mot-clé trouvé le plus tôt (le nom principal, en français) puis le plus long."""
     c = " " + cle(nom) + " "
-    trouves = [(c.find(m), -len(m), r) for m, r in _INDEX_CLES if m in c]
-    return min(trouves)[2] if trouves else "Autres"
+    trouves = [(c.find(m), -len(m), m.strip(), r) for m, r in _INDEX_CLES if m in c]
+    if not trouves:
+        return None
+    _, _, mot, r = min(trouves)
+    return mot, r
+
+
+def rayon(nom: str) -> str:
+    m = _meilleur(nom)
+    return m[1] if m else "Autres"
+
+
+def produit(nom: str) -> str:
+    """Produit de base : « 4 tomates cerises bien mûres » -> « tomate »,
+    « pommes de terre » -> « pomme de terre » (sert à comparer frigo et recettes)."""
+    m = _meilleur(nom)
+    return m[0] if m else cle(nom)
 
 
 def analyser(ligne: str) -> dict:

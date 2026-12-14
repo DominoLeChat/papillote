@@ -42,3 +42,19 @@ def test_recette_sur_imprimante_classique(monkeypatch):
     j = c.post(f"/api/recettes/{r['id']}/imprimer", json={"options": {}})
     assert j.status_code == 500 and "PDF" in j.json["error"]
     db.supprimer(r["id"])
+
+
+def test_sauvegarde_et_import_json():
+    import io, zipfile
+    from app import app
+    c = app.test_client()
+    r = db.ajouter({**RECETTE, "url": "https://exemple.fr/sauvegarde"})
+    z = zipfile.ZipFile(io.BytesIO(c.get("/api/reglages/sauvegarde.zip").data))
+    assert "recettes.db" in z.namelist()
+    export = c.get("/api/recettes/export.json").json
+    db.supprimer(r["id"])
+    j = c.post("/api/recettes/import-json", data={"file": (io.BytesIO(json.dumps(export).encode()), "r.json")}).json
+    assert j["ok"] and j["importees"] >= 1 and db.par_url("https://exemple.fr/sauvegarde")
+    for x in db.chercher(limite=1000):
+        if x["url"] in ("https://exemple.fr/sauvegarde",):
+            db.supprimer(x["id"])

@@ -81,7 +81,12 @@ async function chargerReglages() {
     <label class="coche"><input type="checkbox" id="pr_majs" ${c.verifier_majs !== false ? 'checked' : ''}>
       Rechercher les mises à jour de Papillote</label>
     <p class="aide" id="pr_version"></p>
-    <p><button class="btn" id="pr_ok">Enregistrer</button> <span class="aide" id="pr_msg"></span></p>`;
+    <p><button class="btn" id="pr_ok">Enregistrer</button> <span class="aide" id="pr_msg"></span></p>
+    <hr class="sep">
+    <h2>💾 Sauvegarde</h2>
+    <p class="aide">Tout Papillote dans un fichier : recettes et photos, planning, courses, comptes et réglages.
+      Pour restaurer, décompressez-le dans le volume <code>/data</code> du conteneur arrêté, puis redémarrez.</p>
+    <p><a class="btn sec" href="/api/reglages/sauvegarde.zip">⬇ Télécharger la sauvegarde</a></p>`;
   $('#pr_ok').onclick = async () => {
     await sauverConfig({ ticket: $('#pr_ticket').value, etiquette: $('#pr_etiquette').value,
       page: $('#pr_page').value, fuseau: $('#pr_fuseau').value.trim() || 'Europe/Paris',

@@ -462,6 +462,33 @@ def api_reglages_enregistrer():
         threading.Thread(target=recherche_web.ranger, daemon=True).start()
     return jsonify(ok=True, config=c, messages=msgs)
 
+# --- Sauvegarde complète (administrateurs) ------------------------------------
+@app.get("/api/reglages/sauvegarde.zip")
+def api_sauvegarde():
+    """Recettes, photos, planning, courses, comptes et réglages dans un zip.
+    Les bases SQLite sont copiées à chaud avec l'API de sauvegarde (cohérentes)."""
+    import sqlite3, tempfile, zipfile
+    buf = tempfile.SpooledTemporaryFile(max_size=64 << 20)
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z, tempfile.TemporaryDirectory() as tmp:
+        for nom in ("recettes.db", "comptes.db"):
+            src = DATA / nom
+            if src.exists():
+                dst = Path(tmp) / nom
+                with sqlite3.connect(src) as a, sqlite3.connect(dst) as b:
+                    a.backup(b)
+                z.write(dst, nom)
+        for f in ("config.json", "programmes-etat.json"):
+            if (DATA / f).exists():
+                z.write(DATA / f, f)
+        for dossier in ("recettes/img", "galerie"):
+            for f in sorted((DATA / dossier).rglob("*")) if (DATA / dossier).exists() else []:
+                if f.is_file():
+                    z.write(f, str(f.relative_to(DATA)))
+    buf.seek(0)
+    from flask import send_file
+    return send_file(buf, mimetype="application/zip", as_attachment=True,
+                     download_name=f"papillote-{time.strftime('%Y-%m-%d')}.zip")
+
 # --- Mises à jour (discret : pastille + carte dans Réglages, admins seulement)
 @app.get("/api/majs")
 def api_majs():

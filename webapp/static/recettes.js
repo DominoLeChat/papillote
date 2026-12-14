@@ -602,3 +602,12 @@ $('#d_fiche').addEventListener('close', () => history.replaceState(null, '', loc
   const m = location.hash.match(/^#recette=(\d+)/);
   if (m) ouvrirFiche(+m[1]);
 })();
+
+async function importerJson(input) {
+  $('#menuAjout').classList.remove('ouvert');
+  const fd = new FormData(); fd.append('file', input.files[0]); input.value = '';
+  try { const j = await api('/api/recettes/import-json', { method: 'POST', body: fd });
+        toast(`📥 ${j.importees} recette${j.importees > 1 ? 's' : ''} importée${j.importees > 1 ? 's' : ''}`);
+        chargerFacettes(); chargerRecettes(); }
+  catch (e) { toast(e.message, false); }
+}

@@ -102,6 +102,30 @@ def export():
                     headers={"Content-Disposition": "attachment; filename=recettes.json"})
 
 
+@bp.post("/api/recettes/import-json")
+def importer_json():
+    """Réimporte un export JSON de Papillote (fusion : rien n'est écrasé sauf le contenu)."""
+    f = request.files.get("file")
+    try:
+        items = json.load(f.stream) if f else (request.get_json(force=True) or [])
+        if isinstance(items, dict):
+            items = items.get("recettes", [])
+        n = 0
+        for it in items[:20000]:
+            if not isinstance(it, dict) or not str(it.get("titre", "")).strip():
+                continue
+            champs = {k: v for k, v in it.items() if k in db.EDITABLES | {"url", "source", "note_web", "marmiton"}}
+            champs["url"] = champs.get("url") or None
+            if not champs["url"] and db.conn().execute(
+                    "SELECT 1 FROM recettes WHERE url IS NULL AND titre=?", (champs["titre"],)).fetchone():
+                continue                     # recette maison déjà présente
+            db.ajouter(champs)
+            n += 1
+        return jsonify(ok=True, importees=n)
+    except (ValueError, TypeError) as exc:
+        return _err(ValueError(f"Fichier illisible : {exc}"))
+
+
 # ------------------------------------------------------------ import
 @bp.post("/api/recettes/import")
 def importer_une():

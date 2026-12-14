@@ -41,7 +41,9 @@
           <button onclick="ouvrirEdition()">✍️ Écrire une recette</button>
           <button onclick="ouvrirLot()">📋 Importer une liste d'adresses</button>
           <button onclick="ouvrirReglages()">❤️ Synchro Marmiton & partage</button>
-          <button onclick="location.href='/api/recettes/export.json'">💾 Exporter (JSON)</button>
+          <button onclick="location.href='/api/recettes/export.json'">💾 Exporter le carnet (JSON)</button>
+          <label class="bouton-menu">📥 Importer un export JSON
+            <input type="file" accept=".json,application/json" hidden onchange="importerJson(this)"></label>
         </div>
       </div>
     </div>

@@ -66,7 +66,20 @@ CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, valeur TEXT);
 -- Cache des photos de la recherche web (voir recherche_web.ranger)
 CREATE TABLE IF NOT EXISTS vignettes (cle TEXT PRIMARY KEY, url TEXT, taille INTEGER DEFAULT 0,
   vues INTEGER DEFAULT 0, dernier REAL DEFAULT 0);
+-- Planning des repas : une recette du carnet ou un texte libre (« restes »)
+CREATE TABLE IF NOT EXISTS planning (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, jour TEXT NOT NULL, moment TEXT DEFAULT 'soir',
+  recette_id INTEGER, texte TEXT DEFAULT '', portions INTEGER DEFAULT 0, cree_le INTEGER);
+CREATE INDEX IF NOT EXISTS planning_jour ON planning(jour);
+-- Liste de courses partagée par la maison
+CREATE TABLE IF NOT EXISTS courses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, texte TEXT NOT NULL, cle TEXT DEFAULT '',
+  qtes TEXT DEFAULT '{}', rayon TEXT DEFAULT 'Autres', recettes TEXT DEFAULT '[]',
+  coche INTEGER DEFAULT 0, ordre REAL DEFAULT 0, cree_le INTEGER);
 """
+
+# Colonnes ajoutées après coup (ALTER TABLE si la base est plus ancienne)
+COLONNES = {"recettes": {"cuisinee": "INTEGER DEFAULT 0", "cuisinee_le": "INTEGER DEFAULT 0"}}
 
 JSON_COLS = ("ingredients", "etapes", "tags")
 EDITABLES = {"titre", "description", "portions", "rendement", "prep_min",
@@ -95,6 +108,12 @@ def conn() -> sqlite3.Connection:
         if not _SCHEMA_OK:
             c.execute("PRAGMA journal_mode=WAL")
             c.executescript(SCHEMA)
+            for table, cols in COLONNES.items():
+                existantes = {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
+                for nom, typ in cols.items():
+                    if nom not in existantes:
+                        c.execute(f"ALTER TABLE {table} ADD COLUMN {nom} {typ}")
+            c.commit()
             _SCHEMA_OK = True
     _LOCAL.c, _LOCAL.chemin = c, DB_PATH
     return c
@@ -160,6 +179,8 @@ TRIS = {
     "rapide":   "CASE WHEN r.total_min=0 THEN 99999 ELSE r.total_min END, r.titre COLLATE NOCASE",
     "nom":      "r.titre COLLATE NOCASE",
     "imprimee": "r.impressions DESC, r.imprimee_le DESC",
+    "cuisinee": "r.cuisinee DESC, r.cuisinee_le DESC",
+    "oubliee": "CASE WHEN r.cuisinee_le=0 THEN 0 ELSE 1 END, r.cuisinee_le, r.note DESC",
     "pertinence": "bm25(recettes_fts, 10.0, 4.0, 1.0, 3.0, 2.0, 2.0)",
 }
 
@@ -260,6 +281,14 @@ def marquer_imprimee(rid: int) -> None:
     with _LOCK:
         c = conn()
         c.execute("UPDATE recettes SET impressions = impressions + 1, imprimee_le=? WHERE id=?",
+                  (int(time.time()), rid))
+        c.commit()
+
+
+def marquer_cuisinee(rid: int) -> None:
+    with _LOCK:
+        c = conn()
+        c.execute("UPDATE recettes SET cuisinee = cuisinee + 1, cuisinee_le=? WHERE id=?",
                   (int(time.time()), rid))
         c.commit()
 

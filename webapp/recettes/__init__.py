@@ -309,6 +309,7 @@ def marmiton_sync():
 
 
 def init(app):
+    from . import organisation        # noqa: F401  (planning, courses, mode cuisine)
     db.conn()
     app.register_blueprint(bp)
     marmiton.boucle_auto()

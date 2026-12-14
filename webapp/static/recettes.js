@@ -273,7 +273,12 @@ async function ouvrirFiche(id) {
         <button class="btn sec petit" id="fi_fav">${r.favori ? '❤ Favori' : '♡ Ajouter aux favoris'}</button>
         ${r.url ? `<a href="${esc(r.url)}" target="_blank" class="aide">${esc(r.source)} ↗</a>` : ''}
       </div>
-      <div class="infos-fiche">${infosTexte(r)}</div>
+      <div class="infos-fiche">${infosTexte(r)}${r.cuisinee ? `<span>👨‍🍳 cuisinée ${r.cuisinee} fois</span>` : ''}</div>
+      <div class="actions-fiche">
+        <button class="btn" onclick="ouvrirCuisine()">👨‍🍳 Cuisiner</button>
+        <button class="btn sec" onclick="planifierRecette(R.courante)">📅 Planifier</button>
+        <button class="btn sec" onclick="recetteVersCourses(this)">🛒 Aux courses</button>
+      </div>
       ${r.description ? `<p class="aide">${esc(r.description)}</p>` : ''}
       <div class="tags">${r.tags.map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</div>
       <h3>Ingrédients</h3><ul class="ing" id="fi_ing"></ul>

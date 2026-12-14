@@ -20,6 +20,8 @@
   </header>
   <nav class="onglets">
     <button data-tab="recettes" class="actif">🍳<span> Recettes</span></button>
+    <button data-tab="planning">📅<span> Planning</span></button>
+    <button data-tab="courses">🛒<span> Courses</span><i class="compte" id="nbCourses" hidden></i></button>
     <button data-tab="autres" hidden>🧾<span> Tickets</span></button>
     <button data-tab="images" hidden>🎨<span> Photos</span></button>
     <button data-tab="reglages" class="engrenage" title="Réglages">⚙️<span> Réglages</span><i class="pastille" id="pastilleMaj" hidden title="Mise à jour disponible"></i></button>
@@ -58,7 +60,8 @@
       <select class="puce" id="f_tri">
         <option value="recent">Tri : récentes</option><option value="pertinence">Tri : pertinence</option>
         <option value="note">Tri : mieux notées</option><option value="rapide">Tri : plus rapides</option>
-        <option value="nom">Tri : A → Z</option><option value="imprimee">Tri : plus imprimées</option></select>
+        <option value="nom">Tri : A → Z</option><option value="cuisinee">Tri : plus cuisinées</option>
+        <option value="oubliee">Tri : pas faites depuis longtemps</option><option value="imprimee">Tri : plus imprimées</option></select>
       <span class="compteur" id="r_compteur"></span>
     </div>
     <div class="grille-r" id="r_grille"></div>
@@ -66,6 +69,39 @@
       <h3>🌐 Sur le web <span class="sources-bilan" id="r_web_bilan"></span>
         <button class="btn sec petit retour" onclick="revenirAuCarnet()">← Mon carnet</button></h3>
       <div class="grille-r" id="r_web_grille"></div>
+    </div>
+  </section>
+
+  <!-- ═══════════ PLANNING ═══════════ -->
+  <section id="planning" class="panneau">
+    <div class="barre-semaine">
+      <button class="btn sec petit" onclick="semaine(-1)" aria-label="Semaine précédente">←</button>
+      <h2 id="pl_titre"></h2>
+      <button class="btn sec petit" onclick="semaine(1)" aria-label="Semaine suivante">→</button>
+      <button class="lien" id="pl_auj" onclick="semaine(0)">Cette semaine</button>
+      <span class="espace"></span>
+      <button class="btn petit" onclick="planningVersCourses(this)">🛒 Tout ajouter aux courses</button>
+      <button class="btn sec petit" id="pl_impr" onclick="imprimerMenu(this)">🖨 Imprimer le menu</button>
+      <button class="btn sec petit" onclick="window.open('/api/planning/menu.pdf?debut=' + PL.debut, '_blank')">📄 PDF</button>
+    </div>
+    <div class="semaine" id="pl_semaine"></div>
+  </section>
+
+  <!-- ═══════════ COURSES ═══════════ -->
+  <section id="courses" class="panneau">
+    <div class="carte courses">
+      <form class="ajout-course" onsubmit="ajouterCourse(event)">
+        <input id="co_texte" placeholder="Ajouter : 2 baguettes, 500 g de tomates…" autocomplete="off">
+        <button class="btn">＋</button>
+      </form>
+      <div id="co_liste"></div>
+      <div class="pied-courses">
+        <button class="btn sec petit" onclick="viderCourses(false)">🧹 Retirer les articles cochés</button>
+        <button class="btn sec petit" onclick="viderCourses(true)">🗑 Tout vider</button>
+        <span class="espace"></span>
+        <button class="btn petit" id="co_impr" onclick="imprimerCourses(this)">🖨 Imprimer</button>
+        <button class="btn sec petit" onclick="window.open('/api/courses.pdf', '_blank')">📄 PDF</button>
+      </div>
     </div>
   </section>
 
@@ -174,12 +210,21 @@
   <div class="bv-pied" id="bv_pied"></div>
 </dialog>
 
+<!-- Choisir un plat pour le planning -->
+<dialog id="d_plat" style="width:min(560px,96vw)"><div class="tete"><h2 id="pt_titre">Ajouter un repas</h2>
+  <button class="fermer-d" onclick="fermer('d_plat')">✕</button></div>
+  <div class="contenu form" id="pt_contenu"></div></dialog>
+
+<!-- Mode cuisine -->
+<dialog id="d_cuisine" class="cuisine"><div class="contenu" id="cu_contenu"></div></dialog>
+
 <div class="toast" id="toast"></div>
 <script>const $ = s => document.querySelector(s);</script>
 <script src="/static/recettes.js"></script>
 <script src="/static/images.js"></script>
 <script src="/static/bienvenue.js"></script>
 <script src="/static/reglages.js"></script>
+<script src="/static/organisation.js"></script>
 <script src="/static/comptes.js"></script>
 <script>
 /* --- Navigation --- */
@@ -188,6 +233,8 @@ function onglet(nom) {
   document.querySelector(`nav.onglets > button[data-tab="${nom}"]`).classList.add('actif');
   $('#' + nom).classList.add('actif');
   if (nom === 'autres') chargerPlugins();
+  if (nom === 'planning') chargerPlanning();
+  if (nom === 'courses') chargerCourses();
   if (nom === 'reglages') chargerReglages();
   localStorage.setItem('onglet', nom);
 }
@@ -199,7 +246,7 @@ document.querySelectorAll('.sousnav button').forEach(b => b.onclick = () => {
 });
 const ongletInitial = location.hash.startsWith('#recette=') ? 'recettes'
   : (location.hash.slice(1) || localStorage.getItem('onglet') || 'recettes');
-if (['recettes', 'images', 'autres', 'reglages'].includes(ongletInitial)) onglet(ongletInitial);
+if (['recettes', 'planning', 'courses', 'images', 'autres', 'reglages'].includes(ongletInitial)) onglet(ongletInitial);
 </script>
 </body>
 </html>

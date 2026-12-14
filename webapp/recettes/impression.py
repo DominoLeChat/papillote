@@ -272,3 +272,39 @@ def imprimer(r: dict, o: Options) -> dict:
 
 def format_page(p: dict | None) -> str:
     return "Letter" if p and abs(p.get("largeur_mm", 210) - 215.9) < 1 else "A4"
+
+
+# ------------------------------------------------------------ courses et menu sur ticket
+def blocs_courses(rayons: list, titre: str = "Liste de courses") -> list[Bloc]:
+    b = [Bloc("texte", titre, gras=True, haut=True, centre=True), Bloc("vide")]
+    for nom, items in rayons:
+        b.append(Bloc("texte", f" {nom.upper()} ", gras=True, inverse=True))
+        for it in items:
+            q = f" ({it['quantite']})" if it.get("quantite") else ""
+            b.append(Bloc("texte", f"[ ] {it['texte']}{q}"))
+        b.append(Bloc("vide"))
+    if not rayons:
+        b.append(Bloc("texte", "La liste est vide.", centre=True))
+    return b
+
+
+def blocs_menu(jours: list, titre: str = "Menu de la semaine") -> list[Bloc]:
+    b = [Bloc("texte", titre, gras=True, haut=True, centre=True), Bloc("ligne")]
+    for jour, repas in jours:
+        b.append(Bloc("texte", jour.upper(), gras=True))
+        for moment, plat in repas or [("", "-")]:
+            b.append(Bloc("texte", (f"{moment} : " if moment else "  ") + plat))
+        b.append(Bloc("vide"))
+    return b
+
+
+def imprimer_document(blocs: list[Bloc], pdf_fn, titre: str, pid: str = "") -> dict:
+    """Ticket (blocs ESC/POS) ou PDF A4 selon l'imprimante choisie."""
+    import imprimantes
+    p = choisir_imprimante(pid)
+    if p["role"] == "page":
+        imprimantes.imprimer_pdf(p, pdf_fn(format_page(p)), titre)
+    else:
+        tickets.configurer(p)
+        imprimantes.envoyer(p, escpos(blocs), titre)
+    return p

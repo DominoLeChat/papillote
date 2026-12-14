@@ -281,8 +281,8 @@ function onglet(nom) {
 }
 document.querySelectorAll('nav.onglets > button').forEach(b => b.onclick = () => onglet(b.dataset.tab));
 document.querySelectorAll('.sousnav-r button').forEach(b => b.onclick = () => sousRecettes(b.dataset.rsous));
-document.querySelectorAll('.sousnav button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('.sousnav button, .souspanneau').forEach(e => e.classList.remove('actif'));
+document.querySelectorAll('.sousnav:not(.sousnav-r) button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.sousnav:not(.sousnav-r) button, .souspanneau').forEach(e => e.classList.remove('actif'));
   b.classList.add('actif'); $('#' + b.dataset.sous).classList.add('actif');
   if (b.dataset.sous === 'galerie') chargerGalerie();
 });

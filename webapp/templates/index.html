@@ -22,7 +22,7 @@
     <button data-tab="recettes" class="actif">🍳<span> Recettes</span></button>
     <button data-tab="planning">📅<span> Planning</span></button>
     <button data-tab="courses">🛒<span> Courses</span><i class="compte" id="nbCourses" hidden></i></button>
-    <button data-tab="autres" hidden>🧾<span> Tickets</span></button>
+    <button data-tab="autres" hidden>🖨<span> Impressions</span></button>
     <button data-tab="images" hidden>🎨<span> Photos</span></button>
     <button data-tab="reglages" class="engrenage" title="Réglages">⚙️<span> Réglages</span><i class="pastille" id="pastilleMaj" hidden title="Mise à jour disponible"></i></button>
   </nav>
@@ -169,6 +169,12 @@
 
   <!-- ═══════════ AUTRES ═══════════ -->
   <section id="autres" class="panneau">
+    <div class="carte" id="programmes">
+      <div class="titre-section"><h2>⏰ Impressions programmées</h2>
+        <button class="btn petit" onclick="ajouterProgramme()">＋ Programmer</button></div>
+      <p class="aide" id="pg_aide"></p>
+      <div id="pg_liste"></div>
+    </div>
     <div id="listePlugins"></div>
     <div id="logTickets"></div>
   </section>
@@ -232,7 +238,7 @@ function onglet(nom) {
   document.querySelectorAll('nav.onglets > button, .panneau').forEach(e => e.classList.remove('actif'));
   document.querySelector(`nav.onglets > button[data-tab="${nom}"]`).classList.add('actif');
   $('#' + nom).classList.add('actif');
-  if (nom === 'autres') chargerPlugins();
+  if (nom === 'autres') { chargerProgrammes(); chargerPlugins(); }
   if (nom === 'planning') chargerPlanning();
   if (nom === 'courses') chargerCourses();
   if (nom === 'reglages') chargerReglages();

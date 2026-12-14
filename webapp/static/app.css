@@ -484,3 +484,31 @@ dialog.cuisine .contenu { height: 100%; display: flex; flex-direction: column; p
   .barre-semaine > .btn.sec[aria-label] { order: 0; flex: 0 0 auto; }
   .barre-semaine > .lien { order: 1; }
 }
+
+/* ═══════════ Impressions programmées ═══════════ */
+.programme { background: var(--carte2); border-radius: 12px; padding: .7rem .8rem; margin-bottom: .6rem; }
+.programme.inactif { opacity: .6; }
+.pg-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.pg-sous { margin-top: .5rem; font-size: .85rem; }
+.programme select, .programme input[type=time], .programme input:not([type]) { background: var(--carte); color: var(--texte);
+  border: 1px solid var(--bord); border-radius: 9px; padding: .45rem .6rem; font: inherit; }
+.programme input[type=time] { color-scheme: dark; }
+.pg-jours { display: flex; gap: .2rem; }
+.pg-jours button { width: 2rem; height: 2rem; border-radius: 50%; border: 1px solid var(--bord); background: none;
+  color: var(--doux); cursor: pointer; font-weight: 600; font-size: .8rem; }
+.pg-jours button.on { background: var(--accent); border-color: var(--accent); color: #1b1006; }
+.pg-etat { color: var(--doux); font-size: .78rem; } .pg-etat.ok { color: var(--vert); } .pg-etat.ko { color: var(--rouge); }
+.interrupteur { position: relative; width: 2.6rem; height: 1.5rem; flex: 0 0 auto; cursor: pointer; }
+.interrupteur input { opacity: 0; width: 0; height: 0; position: absolute; }
+.interrupteur i { position: absolute; inset: 0; background: var(--bord); border-radius: 999px; transition: .2s; }
+.interrupteur i::after { content: ''; position: absolute; width: 1.1rem; height: 1.1rem; left: .2rem; top: .2rem;
+  background: #fff; border-radius: 50%; transition: .2s; }
+.interrupteur input:checked + i { background: var(--accent); }
+.interrupteur input:checked + i::after { transform: translateX(1.1rem); }
+.pg-ligne > select:first-of-type { flex: 1 1 12rem; min-width: 0; max-width: 18rem; }
+@media (max-width: 640px) {
+  .pg-ligne > select:first-of-type { max-width: none; }
+  .pg-jours button { width: 1.85rem; height: 1.85rem; }
+  .pg-sous input, .pg-sous select { flex: 1 1 100%; }
+  #programmes .titre-section h2 { font-size: 1.05rem; }
+}

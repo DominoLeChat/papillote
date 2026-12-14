@@ -221,7 +221,8 @@ let PLUGINS_CACHE = [];
 
 async function chargerPlugins() {
   const r = await (await fetch('/api/plugins')).json();
-  PLUGINS_CACHE = r.plugins;
+  PLUGINS_CACHE = (CONFIG?.imprimantes || []).some(p => p.role === 'ticket') ? r.plugins : [];
+  r.plugins = PLUGINS_CACHE;
   const groupes = [['quotidien', '☀️ Au quotidien'], ['jeu', '🎲 Mini-jeux']];
   $('#listePlugins').innerHTML = groupes.map(([g, titre]) => {
     const liste = r.plugins.filter(p => (p.categorie || 'quotidien') === g);

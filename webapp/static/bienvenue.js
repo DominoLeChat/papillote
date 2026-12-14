@@ -181,7 +181,8 @@ async function terminerBienvenue(passer = false) {
 /* Onglets visibles : Tickets si une imprimante à tickets existe, Photos si le module est actif */
 function appliquerOnglets() {
   const c = CONFIG || {}, m = c.modules || {};
-  const visibles = { images: !!m.photos, autres: (c.imprimantes || []).some(p => p.role === 'ticket') };
+  const imps = c.imprimantes || [];
+  const visibles = { images: !!m.photos, autres: imps.some(p => p.role === 'ticket' || p.role === 'page') };
   for (const [t, v] of Object.entries(visibles)) {
     const b = document.querySelector(`nav.onglets > button[data-tab="${t}"]`);
     if (b) b.hidden = !v;

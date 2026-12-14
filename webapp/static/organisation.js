@@ -339,3 +339,79 @@ function bip(n) {
 }
 
 compterCourses();
+
+/* ---------- Impressions programmées ---------- */
+const PG = { liste: [], etat: {}, types: {} };
+const JOURS_COURTS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+
+async function chargerProgrammes() {
+  const j = await api('/api/programmes');
+  Object.assign(PG, { liste: j.programmes, etat: j.etat, types: j.types });
+  $('#pg_aide').textContent = `Papillote imprime tout seul à l'heure dite (fuseau ${j.fuseau}, il est ${j.maintenant}). `
+    + 'Le menu et la liste de courses ne sortent que s\'ils ne sont pas vides.';
+  rendreProgrammes();
+}
+
+function imprimantesPour(quoi) {
+  const page = PG.types[quoi]?.page;
+  return (CONFIG?.imprimantes || []).filter(p => p.role === 'ticket' || (page && p.role === 'page'));
+}
+
+function rendreProgrammes() {
+  $('#pg_liste').innerHTML = PG.liste.map((p, i) => {
+    const e = PG.etat[p.id], imps = imprimantesPour(p.quoi);
+    return `<div class="programme ${p.actif ? '' : 'inactif'}">
+      <div class="pg-ligne">
+        <label class="interrupteur" title="Actif"><input type="checkbox" ${p.actif ? 'checked' : ''} onchange="majProgramme(${i}, 'actif', this.checked)"><i></i></label>
+        <select onchange="majProgramme(${i}, 'quoi', this.value)">${Object.entries(PG.types)
+          .filter(([k, t]) => t.page || k === p.quoi || (CONFIG?.imprimantes || []).some(x => x.role === 'ticket')).map(([k, t]) =>
+          `<option value="${k}" ${k === p.quoi ? 'selected' : ''}>${esc(t.nom)}</option>`).join('')}</select>
+        <input type="time" value="${p.heure}" onchange="majProgramme(${i}, 'heure', this.value)">
+        <div class="pg-jours">${JOURS_COURTS.map((l, d) => `<button class="${p.jours.includes(d) ? 'on' : ''}"
+          onclick="basculerJour(${i}, ${d})" title="${JOURS[d]}">${l}</button>`).join('')}</div>
+      </div>
+      <div class="pg-ligne pg-sous">
+        ${imps.length > 1 ? `<select onchange="majProgramme(${i}, 'imprimante', this.value)">
+          <option value="">Imprimante par défaut</option>${imps.map(x =>
+            `<option value="${esc(x.id)}" ${x.id === p.imprimante ? 'selected' : ''}>${ICONE_ROLE[x.role]} ${esc(x.nom)}</option>`).join('')}</select>` : ''}
+        ${p.quoi === 'meteo' ? `<input placeholder="Ville (${esc(CONFIG?.meteo_ville || 'Paris')})" value="${esc(p.params.ville || '')}"
+          onchange="majProgramme(${i}, 'params', { ...PG.liste[${i}].params, ville: this.value })">` : ''}
+        ${p.quoi === 'blague' ? `<select onchange="majProgramme(${i}, 'params', { genre: this.value })">${[['toutes', 'Toutes les blagues'],
+          ['devinettes', 'Devinettes'], ['monsieur-madame', 'Monsieur et Madame'], ['cuisine', 'Spécial cuisine']].map(([v, l]) =>
+          `<option value="${v}" ${(p.params.genre || 'toutes') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}
+        <span class="pg-etat ${e ? (e.ok ? 'ok' : 'ko') : ''}">${e?.quand ? `${e.ok ? '✓' : '✗'} ${new Date(e.quand * 1000).toLocaleString('fr-FR',
+          { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${esc(e.message)}` : ''}</span>
+        <span class="espace"></span>
+        <button class="btn sec petit" onclick="essayerProgramme('${p.id}', this)">▶ Essayer</button>
+        <button class="suppr" onclick="supprimerProgramme(${i})" title="Supprimer">🗑</button>
+      </div>
+    </div>`;
+  }).join('') || '<p class="aide">Aucune impression programmée. Par exemple : la météo chaque matin à 7 h 30, une blague au goûter, '
+    + 'le menu du jour à 11 h ou la liste de courses le samedi matin.</p>';
+}
+
+const sauverProgrammes = debounce(async () => {
+  try { PG.liste = (await api('/api/programmes', { method: 'POST', json: { programmes: PG.liste } })).programmes; }
+  catch (e) { toast(e.message, false); }
+}, 400);
+function majProgramme(i, k, v) { PG.liste[i][k] = v; if (k === 'quoi') { PG.liste[i].params = {}; PG.liste[i].imprimante = ''; }
+  rendreProgrammes(); sauverProgrammes(); }
+function basculerJour(i, d) {
+  const j = new Set(PG.liste[i].jours); j.has(d) ? j.delete(d) : j.add(d);
+  majProgramme(i, 'jours', [...j].sort());
+}
+function ajouterProgramme() {
+  const ticket = (CONFIG?.imprimantes || []).some(p => p.role === 'ticket');
+  PG.liste.push({ id: Math.random().toString(36).slice(2, 10), quoi: ticket ? 'meteo' : 'menu_semaine', heure: ticket ? '07:30' : '18:00',
+                  jours: ticket ? [0, 1, 2, 3, 4] : [6], imprimante: '', actif: true, params: {} });
+  rendreProgrammes(); sauverProgrammes();
+}
+function supprimerProgramme(i) { PG.liste.splice(i, 1); rendreProgrammes(); sauverProgrammes(); }
+async function essayerProgramme(id, btn) {
+  btn.disabled = true;
+  await new Promise(r => setTimeout(r, 450));       // laisse partir la sauvegarde
+  try { const j = await api(`/api/programmes/${id}/essayer`, { method: 'POST' }); toast('🖨 ' + j.message); }
+  catch (e) { toast(e.message, false); }
+  btn.disabled = false;
+  chargerProgrammes();
+}

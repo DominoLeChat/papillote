@@ -11,7 +11,7 @@ from flask import (Flask, request, render_template, jsonify, send_from_directory
 from werkzeug.middleware.proxy_fix import ProxyFix
 from PIL import Image, ImageOps
 import threading, queue as qmod
-import dither, tickets, imprimantes, comptes, majs
+import dither, tickets, imprimantes, comptes, majs, programmes
 from plugins import charger_plugins
 import recettes
 
@@ -409,6 +409,31 @@ def api_plugin_print(pid):
         return jsonify(ok=True)
     except Exception as exc:
         return jsonify(ok=False, error=str(exc)), 500
+
+# --- Impressions programmées --------------------------------------------------
+@app.get("/api/programmes")
+def api_programmes():
+    conf = imprimantes.charger()
+    types = {k: {"nom": n, "page": pg} for k, (n, pg) in programmes.TYPES.items()
+             if k in PLUGINS or k in ("menu_jour", "menu_semaine", "courses")}
+    return jsonify(ok=True, programmes=programmes.lister(), etat=programmes.etat(), types=types,
+                   fuseau=conf.get("fuseau"), maintenant=programmes.maintenant().strftime("%H:%M"))
+
+@app.post("/api/programmes")
+def api_programmes_enregistrer():
+    d = request.get_json(force=True) or {}
+    return jsonify(ok=True, programmes=programmes.enregistrer(d.get("programmes", [])))
+
+@app.post("/api/programmes/<pid>/essayer")
+def api_programme_essayer(pid):
+    p = next((x for x in programmes.lister() if x["id"] == pid), None)
+    if not p:
+        return jsonify(ok=False, error="Programme introuvable"), 404
+    r = programmes.lancer(p, PLUGINS)
+    return (jsonify(ok=True, message=r["message"]) if r["ok"]
+            else (jsonify(ok=False, error=r["message"]), 500))
+
+threading.Thread(target=programmes.boucle, args=(PLUGINS,), daemon=True).start()
 
 # --- Réglages : imprimantes, AirPrint, préférences ---------------------------
 @app.get("/api/reglages")

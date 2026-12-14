@@ -65,6 +65,24 @@ Tout reste modifiable ensuite dans **⚙️ Réglages**, où l'assistant peut au
 - Depuis chaque fiche : **👨‍🍳 Cuisiner**, **📅 Planifier**, **🛒 Aux courses**, **📄 PDF** et, si vous avez une imprimante, **🖨 Imprimer**.
 - **Synchronisation des favoris Marmiton**, ajout depuis le menu Partager d'iOS, export et import JSON du carnet.
 
+### 💡 Idées : quoi cuisiner ?
+
+L'onglet **Idées** (dans Recettes) propose des plats selon ce que vous avez et ce que vous aimez :
+
+- **Frigo et placard** : tapez ce qu'il reste (« 3 tomates, des œufs, un fond de crème »). Papillote montre les recettes de votre carnet que vous pouvez faire, ce que vous avez déjà et ce qu'il manque. Un clic sur 🛒 ajoute les ingrédients manquants aux courses.
+- **Vos goûts** : Papillote apprend de vos favoris, de vos notes et des recettes cuisinées. Il en tire les ingrédients que vous aimez, sans compter le beurre, l'ail ou l'oignon.
+- **À refaire** : vos favoris et recettes bien notées que vous n'avez pas faites depuis longtemps.
+- **De saison** : les recettes avec les fruits et légumes du mois.
+- **Jamais essayées** : les recettes de votre carnet jamais cuisinées, classées selon vos goûts.
+- **Nouvelles idées sur le web** : des recettes que vous n'avez pas encore, trouvées à partir de vos ingrédients préférés et des produits de saison.
+- **🎲 Surprends-moi** : une recette au hasard, choisie parmi celles qui ont des chances de vous plaire.
+- Dans le **Planning**, **✨ Remplir la semaine** propose un plat pour chaque soir encore libre. Papillote écarte les desserts et les recettes mal notées, privilégie les plats de saison et ceux que vous n'avez pas faits depuis longtemps, et varie les catégories.
+- Dans les **Courses**, **🧊 Ranger les achats au frigo** déplace les articles cochés vers le frigo, pour que les idées en tiennent compte.
+
+| Ordinateur | Téléphone |
+|---|---|
+| <img src="docs/captures/idees.png" alt="Idées de recettes"> | <img src="docs/captures/mobile-idees.png" width="260" alt="Idées sur téléphone"> |
+
 ### 📅 Planning des repas
 
 Midi et soir, semaine par semaine. Une recette du carnet ou un simple texte (« restes », « pizza »),

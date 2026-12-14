@@ -29,6 +29,11 @@
 
   <!-- ═══════════ RECETTES ═══════════ -->
   <section id="recettes" class="panneau actif">
+    <div class="sousnav sousnav-r">
+      <button data-rsous="r_carnet" class="actif">📖 Mon carnet</button>
+      <button data-rsous="r_idees">💡 Idées</button>
+    </div>
+    <div id="r_carnet" class="rsous actif">
     <div class="recherche">
       <div class="champ"><span class="loupe">🔎</span>
         <input id="r_q" type="search" placeholder="Chercher une recette, un ingrédient…" autocomplete="off">
@@ -72,6 +77,31 @@
         <button class="btn sec petit retour" onclick="revenirAuCarnet()">← Mon carnet</button></h3>
       <div class="grille-r" id="r_web_grille"></div>
     </div>
+    </div>
+
+    <!-- Idées : frigo, goûts, saison, web -->
+    <div id="r_idees" class="rsous">
+      <div class="carte frigo">
+        <div class="titre-section"><h2>🧊 Dans mon frigo et mon placard</h2>
+          <button class="lien" id="fr_vider" onclick="viderFrigo()" hidden>Tout retirer</button></div>
+        <form class="ajout-course" onsubmit="ajouterFrigo(event)">
+          <input id="fr_texte" placeholder="Ce qu'il reste : 3 tomates, un fond de crème, des œufs…" autocomplete="off">
+          <button class="btn">＋</button>
+        </form>
+        <div class="frigo-puces" id="fr_puces"></div>
+        <div id="fr_resultats"></div>
+      </div>
+      <div class="idees-actions">
+        <button class="btn" onclick="surprendsMoi(this)">🎲 Surprends-moi</button>
+        <span class="aide" id="id_profil"></span>
+      </div>
+      <div id="id_sections"></div>
+      <div class="section-idees">
+        <h3>🌐 Nouvelles idées sur le web <small id="id_web_req"></small></h3>
+        <div id="id_web_zone"><button class="btn sec" onclick="ideesWeb(this)">Chercher des recettes qui pourraient vous plaire</button></div>
+        <div class="grille-r" id="id_web_grille"></div>
+      </div>
+    </div>
   </section>
 
   <!-- ═══════════ PLANNING ═══════════ -->
@@ -82,6 +112,7 @@
       <button class="btn sec petit" onclick="semaine(1)" aria-label="Semaine suivante">→</button>
       <button class="lien" id="pl_auj" onclick="semaine(0)">Cette semaine</button>
       <span class="espace"></span>
+      <button class="btn sec petit" onclick="remplirSemaine(this)" title="Propose des plats pour les soirs encore libres">✨ Remplir la semaine</button>
       <button class="btn petit" onclick="planningVersCourses(this)">🛒 Tout ajouter aux courses</button>
       <button class="btn sec petit" id="pl_impr" onclick="imprimerMenu(this)">🖨 Imprimer le menu</button>
       <button class="btn sec petit" onclick="window.open('/api/planning/menu.pdf?debut=' + PL.debut, '_blank')">📄 PDF</button>
@@ -98,6 +129,7 @@
       </form>
       <div id="co_liste"></div>
       <div class="pied-courses">
+        <button class="btn sec petit" onclick="rangerCourses(this)" title="Les articles cochés vont dans le frigo, pour les idées de recettes">🧊 Ranger les achats au frigo</button>
         <button class="btn sec petit" onclick="viderCourses(false)">🧹 Retirer les articles cochés</button>
         <button class="btn sec petit" onclick="viderCourses(true)">🗑 Tout vider</button>
         <span class="espace"></span>
@@ -233,6 +265,7 @@
 <script src="/static/bienvenue.js"></script>
 <script src="/static/reglages.js"></script>
 <script src="/static/organisation.js"></script>
+<script src="/static/idees.js"></script>
 <script src="/static/comptes.js"></script>
 <script>
 /* --- Navigation --- */
@@ -247,6 +280,7 @@ function onglet(nom) {
   localStorage.setItem('onglet', nom);
 }
 document.querySelectorAll('nav.onglets > button').forEach(b => b.onclick = () => onglet(b.dataset.tab));
+document.querySelectorAll('.sousnav-r button').forEach(b => b.onclick = () => sousRecettes(b.dataset.rsous));
 document.querySelectorAll('.sousnav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('.sousnav button, .souspanneau').forEach(e => e.classList.remove('actif'));
   b.classList.add('actif'); $('#' + b.dataset.sous).classList.add('actif');

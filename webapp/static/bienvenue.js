@@ -1,40 +1,62 @@
 /* ═══════════ Assistant de premier démarrage ═══════════
    S'ouvre tant que l'assistant n'a pas été terminé (config.bienvenue).
-   Étapes : bienvenue → imprimante à tickets → imprimante à étiquettes →
-   fonctionnalités → c'est prêt. Relançable depuis les Réglages. */
+   Étapes : bienvenue (quelles imprimantes ?) → une étape par imprimante
+   cochée → fonctions → c'est prêt. Relançable depuis les Réglages. */
 
-const B = { etape: 0, detectees: null };
-const ETAPES = ['Bienvenue', 'Tickets', 'Étiquettes', 'Fonctionnalités', 'Prêt'];
+const B = { etape: 0, detectees: null, roles: [] };
+const ROLES_BV = {
+  ticket: { court: 'Tickets', titre: '🧾 Votre imprimante à tickets',
+    intro: 'Pour les recettes sur ticket, la météo, les blagues… : rouleau 58 ou 80 mm (Epson TM, Xprinter, Munbyn…).' },
+  page: { court: 'Classique', titre: '🖨 Votre imprimante classique',
+    intro: 'Jet d\'encre ou laser (HP, Canon, Epson, Brother…) : fiches recettes A4, listes de courses, menus. Les modèles réseau récents fonctionnent sans pilote.' },
+  etiquette: { court: 'Étiquettes', titre: '🏷 Votre imprimante à étiquettes',
+    intro: 'Pour les photos et les étiquettes d\'expédition : Zebra, TSPL (Munbyn, iDPRT…), Dymo, Brother…' },
+};
+const etapesBv = () => ['Bienvenue', ...B.roles.map(r => ROLES_BV[r].court), 'Fonctions', 'Prêt'];
 
 function ouvrirBienvenue() {
   B.etape = 0; B.detectees = null;
+  B.roles = ['ticket', 'page', 'etiquette'].filter(r => CONFIG.imprimantes.some(p => p.role === r));
   ouvrir('d_bienvenue');
   etapeBienvenue();
 }
 
 function cadre(html, pied) {
-  $('#bv_points').innerHTML = ETAPES.map((e, i) =>
+  $('#bv_points').innerHTML = etapesBv().map((e, i) =>
     `<span class="${i === B.etape ? 'on' : i < B.etape ? 'fait' : ''}">${i < B.etape ? '✓' : i + 1}<small>${e}</small></span>`).join('');
   $('#bv_contenu').innerHTML = html;
   $('#bv_pied').innerHTML = pied;
 }
-const aller = n => { B.etape = n; [etapeBienvenue, () => etapeImprimante('ticket'),
-  () => etapeImprimante('etiquette'), etapeFonctions, etapeFin][n](); };
+const aller = n => {
+  B.etape = n;
+  const fin = B.roles.length + 1;
+  if (n === 0) etapeBienvenue();
+  else if (n < fin) etapeImprimante(B.roles[n - 1]);
+  else if (n === fin) etapeFonctions();
+  else etapeFin();
+};
 
 function etapeBienvenue() {
+  const coche = r => B.roles.includes(r) ? 'checked' : '';
   cadre(`
     <div class="bv-hero"><img src="/static/favicon.svg" width="88" height="88" alt="">
       <h2>Bienvenue dans Papillote</h2>
-      <p>Vos recettes sur ticket de caisse, vos photos sur étiquette.<br>
-         Trois minutes pour tout régler : vos imprimantes, puis les fonctions qui vous intéressent.</p></div>
-    <div class="bv-cartes">
-      <div><b>🧾 Une imprimante à tickets</b><span>Recettes, météo, jeux… (58 ou 80 mm, ESC/POS)</span></div>
-      <div><b>🏷 Une imprimante à étiquettes</b><span>Photos tramées, étiquettes d'expédition en AirPrint</span></div>
-    </div>
-    <p class="aide" style="text-align:center">Branchez-les et allumez-les maintenant : Papillote va les chercher.
-      Une seule suffit, et tout reste modifiable dans ⚙️ Réglages.</p>`,
+      <p>Votre carnet de recettes : recherche sur le web, favoris, planning des repas, liste de courses
+         et mode cuisine.<br>Deux minutes pour l'adapter à votre maison.</p></div>
+    <p style="text-align:center"><b>Avez-vous une imprimante ?</b> C'est facultatif : sans imprimante,
+      chaque fiche se télécharge en PDF.</p>
+    <div class="bv-cartes bv-choix">
+      <label><input type="checkbox" class="bv-role" value="ticket" ${coche('ticket')}><b>🧾 À tickets</b><span>Recettes et petits tickets sur rouleau 58/80 mm</span></label>
+      <label><input type="checkbox" class="bv-role" value="page" ${coche('page')}><b>🖨 Classique</b><span>Jet d'encre ou laser : fiches A4</span></label>
+      <label><input type="checkbox" class="bv-role" value="etiquette" ${coche('etiquette')}><b>🏷 À étiquettes</b><span>Zebra, Dymo, Brother… : photos tramées</span></label>
+    </div>`,
     `<button class="btn sec" onclick="terminerBienvenue(true)">Passer</button>
-     <button class="btn" onclick="aller(1)">Commencer →</button>`);
+     <button class="btn" onclick="choisirRoles()">Continuer →</button>`);
+}
+
+function choisirRoles() {
+  B.roles = [...document.querySelectorAll('.bv-role:checked')].map(c => c.value);
+  aller(1);
 }
 
 async function detecterUneFois(forcer = false) {
@@ -47,14 +69,10 @@ async function detecterUneFois(forcer = false) {
 }
 
 async function etapeImprimante(role, forcer = false) {
-  const ticket = role === 'ticket';
   const deja = CONFIG.imprimantes.filter(p => p.role === role);
-  const titre = ticket ? '🧾 Votre imprimante à tickets' : '🏷 Votre imprimante à étiquettes';
-  const intro = ticket
-    ? 'Pour les recettes et les tickets de l\'onglet Autres : rouleau 58 ou 80 mm (Epson TM, Xprinter, Munbyn…).'
-    : 'Pour les photos et les étiquettes d\'expédition : Zebra, TSPL (Munbyn, iDPRT…), Dymo, Brother…';
+  const { titre, intro } = ROLES_BV[role];
   const suivant = `<button class="btn sec" onclick="aller(${B.etape - 1})">← Retour</button>
-     <button class="btn" onclick="aller(${B.etape + 1})">${deja.length ? 'Suivant →' : 'Je n\'en ai pas, suivant →'}</button>`;
+     <button class="btn" onclick="aller(${B.etape + 1})">${deja.length ? 'Suivant →' : 'Plus tard, suivant →'}</button>`;
   cadre(`<h2>${titre}</h2><p class="aide">${intro}</p>
     ${deja.map(p => `<div class="imp ok"><div class="ic">✅</div><div class="desc"><strong>${esc(p.nom)}</strong><br>
       <small>${esc(p.resume)}</small></div><div class="actions">
@@ -97,19 +115,20 @@ function formulaireBienvenue(role, i) {
 }
 
 function etapeFonctions() {
-  const c = CONFIG, on = c.onglets || {};
+  const c = CONFIG, m = c.modules || {};
   const opts = (role) => c.imprimantes.filter(p => p.role === role);
+  const partageables = c.imprimantes.filter(p => p.role !== 'page');
   cadre(`<h2>✨ Les fonctions qui vous intéressent</h2>
     <div class="bv-options form">
       <label class="coche"><input type="checkbox" checked disabled> <span><b>🍳 Recettes</b><br>
-        <small>Carnet, recherche sur le web, favoris, impression sur ticket</small></span></label>
-      <label class="coche"><input type="checkbox" id="bv_images" ${on.images !== false ? 'checked' : ''}> <span><b>🎨 Images</b><br>
-        <small>Photos tramées avec détourage IA, galerie</small></span></label>
-      <label class="coche"><input type="checkbox" id="bv_autres" ${on.autres !== false ? 'checked' : ''}> <span><b>🧩 Autres tickets</b><br>
-        <small>Météo, sudoku, labyrinthe, feuilles de score…</small></span></label>
-      ${c.imprimantes.length ? `<p class="aide" style="margin:.8rem 0 .2rem"><b>📲 AirPrint</b> : imprimantes visibles depuis l'iPhone, l'iPad et le Mac (étiquettes UPS, PDF…)</p>
-      ${c.imprimantes.map(p => `<label class="coche"><input type="checkbox" class="bv-air" value="${esc(p.id)}" ${p.airprint ? 'checked' : ''}>
-        <span>${p.role === 'ticket' ? '🧾' : '🏷'} ${esc(p.nom)}</span></label>`).join('')}` : ''}
+        <small>Carnet, recherche sur le web, favoris, planning, courses, mode cuisine</small></span></label>
+      <label class="coche"><input type="checkbox" id="bv_photos" ${m.photos ? 'checked' : ''}> <span><b>🎨 Photos</b><br>
+        <small>Photos tramées pour imprimante thermique (détourage IA), galerie</small></span></label>
+      <label class="coche"><input type="checkbox" id="bv_jeux" ${m.jeux ? 'checked' : ''}> <span><b>🎲 Mini-jeux</b><br>
+        <small>Sudoku, labyrinthe, morpion, feuilles de score sur ticket</small></span></label>
+      ${partageables.length ? `<p class="aide" style="margin:.8rem 0 .2rem"><b>📲 AirPrint</b> : imprimantes visibles depuis l'iPhone, l'iPad et le Mac (étiquettes UPS, PDF…)</p>
+      ${partageables.map(p => `<label class="coche"><input type="checkbox" class="bv-air" value="${esc(p.id)}" ${p.airprint ? 'checked' : ''}>
+        <span>${ICONE_ROLE[p.role]} ${esc(p.nom)}</span></label>`).join('')}` : ''}
       <div class="ligne2">
         <div><label>Ville pour la météo</label><input id="bv_ville" value="${esc(c.meteo_ville)}"></div>
         <div><label>Synchro des favoris Marmiton</label><select id="bv_marmiton">
@@ -121,32 +140,33 @@ function etapeFonctions() {
         <div><label>Imprimante des étiquettes</label><select id="bv_etiq">${opts('etiquette').map(p => `<option value="${p.id}" ${c.etiquette === p.id ? 'selected' : ''}>${esc(p.nom)}</option>`).join('')}</select></div>
       </div>` : ''}
     </div>`,
-    `<button class="btn sec" onclick="aller(2)">← Retour</button>
+    `<button class="btn sec" onclick="aller(${B.etape - 1})">← Retour</button>
      <button class="btn" onclick="sauverFonctions()">Suivant →</button>`);
 }
 
 async function sauverFonctions() {
-  const d = { onglets: { images: $('#bv_images').checked, autres: $('#bv_autres').checked },
+  const d = { modules: { photos: $('#bv_photos').checked, jeux: $('#bv_jeux').checked },
     meteo_ville: $('#bv_ville').value,
     marmiton_sync_heures: +$('#bv_marmiton').value };
   const air = new Set([...document.querySelectorAll('.bv-air:checked')].map(c => c.value));
-  if (CONFIG.imprimantes.length) d.imprimantes = CONFIG.imprimantes.map(p => ({ ...p, airprint: air.has(p.id) }));
+  if (CONFIG.imprimantes.length) d.imprimantes = CONFIG.imprimantes.map(p => ({ ...p, airprint: p.role !== 'page' && air.has(p.id) }));
   if ($('#bv_ticket')) d.ticket = $('#bv_ticket').value;
   if ($('#bv_etiq')) d.etiquette = $('#bv_etiq').value;
-  try { await sauverConfig(d); aller(4); } catch (e) { toast(e.message, false); }
+  try { await sauverConfig(d); aller(B.etape + 1); } catch (e) { toast(e.message, false); }
 }
 
 function etapeFin() {
-  const c = CONFIG, t = c.imprimantes.find(p => p.id === c.ticket), e = c.imprimantes.find(p => p.id === c.etiquette);
+  const c = CONFIG, nom = r => c.imprimantes.find(p => p.id === c[r])?.nom;
+  const imps = ['ticket', 'page', 'etiquette'].filter(nom);
   cadre(`<div class="bv-hero"><div style="font-size:4rem">🎉</div><h2>C'est prêt !</h2></div>
     <div class="bv-cartes">
-      <div><b>🧾 Tickets</b><span>${t ? esc(t.nom) : 'Aucune imprimante (à ajouter dans Réglages)'}</span></div>
-      <div><b>🏷 Étiquettes</b><span>${e ? esc(e.nom) : 'Aucune imprimante (à ajouter dans Réglages)'}</span></div>
+      ${imps.length ? imps.map(r => `<div><b>${ICONE_ROLE[r]} ${ROLES_BV[r].court}</b><span>${esc(nom(r))}</span></div>`).join('')
+        : '<div><b>📄 Sans imprimante</b><span>Chaque recette se télécharge en PDF, à imprimer depuis n\'importe quel appareil</span></div>'}
     </div>
     <p class="aide" style="text-align:center">Pour commencer, cherchez une recette et cliquez « 🌐 Sur le web ».<br>
       ${c.imprimantes.some(p => p.airprint) ? 'Sur l\'iPhone, vos imprimantes apparaissent dans <b>Partager → Imprimer</b>.<br>' : ''}
       Tout reste modifiable dans ⚙️ Réglages, et cet assistant peut y être relancé.</p>`,
-    `<button class="btn sec" onclick="aller(3)">← Retour</button>
+    `<button class="btn sec" onclick="aller(${B.etape - 1})">← Retour</button>
      <button class="btn" onclick="terminerBienvenue()">Commencer à cuisiner 🍳</button>`);
 }
 
@@ -158,8 +178,14 @@ async function terminerBienvenue(passer = false) {
   if (passer) toast('Vous pourrez relancer l\'assistant depuis ⚙️ Réglages');
 }
 
+/* Onglets visibles : Tickets si une imprimante à tickets existe, Photos si le module est actif */
 function appliquerOnglets() {
-  const on = CONFIG?.onglets || {};
-  for (const t of ['images', 'autres'])
-    document.querySelector(`nav.onglets > button[data-tab="${t}"]`).hidden = on[t] === false;
+  const c = CONFIG || {}, m = c.modules || {};
+  const imps = c.imprimantes || [];
+  const visibles = { images: !!m.photos, autres: imps.some(p => p.role === 'ticket' || p.role === 'page') };
+  for (const [t, v] of Object.entries(visibles)) {
+    const b = document.querySelector(`nav.onglets > button[data-tab="${t}"]`);
+    if (b) b.hidden = !v;
+    if (!v && b?.classList.contains('actif')) onglet('recettes');
+  }
 }

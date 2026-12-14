@@ -54,7 +54,7 @@ async function lancerJob(f) {
 }
 
 const nomImp = id => (CONFIG?.imprimantes || []).find(p => p.id === id)?.nom || id;
-const iconeImp = id => (CONFIG?.imprimantes || []).find(p => p.id === id)?.role === 'ticket' ? '🧾' : '🏷';
+const iconeImp = id => ICONE_ROLE[(CONFIG?.imprimantes || []).find(p => p.id === id)?.role] || '🏷';
 const ITEMS = {};                       // id -> élément (studio + galerie)
 
 /* Bascule d'aperçu entre les versions d'un élément */
@@ -107,8 +107,11 @@ function terminerJob(carte, item) {
 }
 
 function boutonsImpression(item) {
-  return item.versions.map(v => `<button title="Imprimer sur ${esc(nomImp(v.printer))}"
-    onclick="imprimerItem('${item.id}', this, '${esc(v.printer)}')">🖨${item.versions.length > 1 ? ' ' + iconeImp(v.printer) : ''}</button>`).join('');
+  // Versions tramées (thermiques) + la photo d'origine sur les imprimantes classiques
+  const cibles = [...item.versions.map(v => v.printer),
+                  ...(CONFIG?.imprimantes || []).filter(p => p.role === 'page').map(p => p.id)];
+  return cibles.map(pid => `<button title="Imprimer sur ${esc(nomImp(pid))}"
+    onclick="imprimerItem('${item.id}', this, '${esc(pid)}')">🖨${cibles.length > 1 ? ' ' + iconeImp(pid) : ''}</button>`).join('');
 }
 
 function majToutImprimer() {
@@ -218,8 +221,18 @@ let PLUGINS_CACHE = [];
 
 async function chargerPlugins() {
   const r = await (await fetch('/api/plugins')).json();
-  PLUGINS_CACHE = r.plugins;
-  $('#listePlugins').innerHTML = r.plugins.map(p => `
+  PLUGINS_CACHE = (CONFIG?.imprimantes || []).some(p => p.role === 'ticket') ? r.plugins : [];
+  r.plugins = PLUGINS_CACHE;
+  const groupes = [['quotidien', '☀️ Au quotidien'], ['jeu', '🎲 Mini-jeux']];
+  $('#listePlugins').innerHTML = groupes.map(([g, titre]) => {
+    const liste = r.plugins.filter(p => (p.categorie || 'quotidien') === g);
+    return liste.length ? `<h3 class="plugins-titre">${titre}</h3>` + liste.map(carteplugin).join('') : '';
+  }).join('');
+  bindPlugins();
+}
+
+function carteplugin(p) {
+  return `
     <div class="carte plugin">
       <div class="ic">${p.icon}</div>
       <div class="desc"><strong>${p.name}</strong><br><small>${p.desc}</small><br>
@@ -241,8 +254,10 @@ async function chargerPlugins() {
                       style="margin:.3rem .6rem 0 0; width:${pa.type === 'text' ? '220px' : '70px'}">`)).join('')}
       </div>
       <button class="btn" data-pid="${p.id}">🖨 Imprimer</button>
-    </div>`).join('');
+    </div>`;
+}
 
+function bindPlugins() {
   // Liaison des boutons SANS injection de JSON dans le HTML (apostrophe-proof)
   document.querySelectorAll('#listePlugins button[data-pid]').forEach(b => {
     b.onclick = () => lancerPlugin(

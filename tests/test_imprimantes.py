@@ -82,14 +82,51 @@ def test_ppd_ticket():
     assert "papillote-filtre" in ppd and "*DefaultResolution: 180dpi" in ppd
 
 
-def test_assistant_et_onglets():
+def test_assistant_et_modules():
     from app import app
     c = app.test_client()
+    I.CONFIG.unlink(missing_ok=True)
     conf = c.get("/api/reglages").json["config"]
-    assert conf["bienvenue"] is False and conf["onglets"] == {"images": True, "autres": True}
+    # Nouvelle installation : photos et mini-jeux désactivés
+    assert conf["bienvenue"] is False and conf["modules"] == {"photos": False, "jeux": False}
+    ids = {p["id"] for p in c.get("/api/plugins").json["plugins"]}
+    assert {"meteo", "blague"} <= ids and "sudoku" not in ids
     conf = c.post("/api/reglages", json={"bienvenue": True,
-                                         "onglets": {"images": True, "autres": False}}).json["config"]
-    assert conf["bienvenue"] is True and conf["onglets"]["autres"] is False
+                                         "modules": {"photos": True, "jeux": True}}).json["config"]
+    assert conf["bienvenue"] is True and conf["modules"] == {"photos": True, "jeux": True}
+    assert "sudoku" in {p["id"] for p in c.get("/api/plugins").json["plugins"]}
+
+
+def test_migration_onglets():
+    import json
+    I.CONFIG.write_text(json.dumps({"bienvenue": True, "onglets": {"images": True, "autres": False}}))
+    c = I.charger()
+    assert c["modules"] == {"photos": True, "jeux": False} and "onglets" not in c
+    I.CONFIG.write_text(json.dumps({"bienvenue": True}))
+    assert I.charger()["modules"] == {"photos": True, "jeux": True}   # installation existante
+
+
+def test_imprimante_classique(monkeypatch):
+    p = I.normaliser({"modele": "page-a4", "uri": "ipp://bureau.local/ipp/print"})
+    assert p["role"] == "page" and p["langage"] == "cups" and p["airprint"] is False
+    assert "A4" in I.resume(p)
+    assert I.deviner_modele("HP LaserJet Pro M404") == "page-a4"
+    envois = []
+    monkeypatch.setattr(I.subprocess, "run", lambda args, **k: envois.append((args, k["input"])) or
+                        mock.Mock(returncode=0, stdout=b"request id is bureau-3 (0 file(s))", stderr=b""))
+    assert I.imprimer_pdf(p, b"%PDF-1.4 test") == "bureau-3"
+    args, data = envois[0]
+    assert args[:3] == ["lp", "-d", p["id"]] and "media=A4" in args and data.startswith(b"%PDF")
+    with pytest.raises(ValueError):
+        I.imprimer_pdf(I.normaliser({"modele": "escpos-80", "uri": "socket://x"}), b"%PDF")
+
+
+def test_blague_tete_en_bas():
+    from plugins import blague
+    vus = {blague.tirer("cuisine") for _ in range(len(blague.CATEGORIES["cuisine"]))}
+    assert len(vus) == len(blague.CATEGORIES["cuisine"])          # pas de répétition
+    flux = blague.build({"genre": "devinettes"})
+    assert b"\x1b{\x01" in flux and flux.index(b"\x1b{\x01") < flux.index(b"\x1b{\x00")
 
 
 def test_airprint_par_imprimante(monkeypatch):

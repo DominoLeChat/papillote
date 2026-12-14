@@ -12,7 +12,7 @@ from tickets import txt, INIT, CP858, ALIGN_C, ALIGN_L, BOLD_ON, BOLD_OFF, \
                     DOUBLE, NORMAL, FEED_CUT, COLS
 from plugins._commun import http_json
 
-PLUGIN = {"id": "meteo", "name": "Météo", "icon": "🌤",
+PLUGIN = {"id": "meteo", "categorie": "quotidien", "name": "Météo", "icon": "🌤",
           "desc": "Source Météo-France : aujourd'hui heure/heure + 7 jours",
           "params": [{"id": "ville", "label": "Ville", "type": "text",
                       "default": "Paris"}]}

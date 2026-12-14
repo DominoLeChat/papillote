@@ -7,7 +7,7 @@ import tickets
 from tickets import txt, INIT, CP858, ALIGN_C, BOLD_ON, BOLD_OFF, \
                     DOUBLE, NORMAL, FEED_CUT
 
-PLUGIN = {"id": "sudoku", "name": "Sudoku", "icon": "🧩",
+PLUGIN = {"id": "sudoku", "categorie": "jeu", "name": "Sudoku", "icon": "🧩",
           "desc": "Grille à solution unique",
           "params": [{"id": "niveau", "label": "Niveau", "type": "select",
                       "options": ["facile", "moyen", "difficile"],

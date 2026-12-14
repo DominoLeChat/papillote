@@ -5,7 +5,7 @@ import tickets
 from tickets import txt, INIT, CP858, ALIGN_C, BOLD_ON, BOLD_OFF, DOUBLE, \
                     NORMAL, FEED_CUT
 
-PLUGIN = {"id": "tictactoe", "name": "Morpion", "icon": "⭕",
+PLUGIN = {"id": "tictactoe", "categorie": "jeu", "name": "Morpion", "icon": "⭕",
           "desc": "Grilles vierges à jouer au stylo",
           "params": [{"id": "grilles", "label": "Nombre", "type": "number",
                       "default": 6}]}

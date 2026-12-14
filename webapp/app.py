@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Serveur d'impression thermique v3 : studio de dithering, galerie,
-impression bit-perfect et plugins de tickets. PDF = CUPS/AirPrint uniquement."""
+"""Papillote : gestionnaire de recettes, avec en option l'impression sur
+imprimante classique ou thermique, les photos tramées et les mini-jeux."""
 from __future__ import annotations
 import io, os, re, json, time, uuid, subprocess
 from urllib.parse import quote
@@ -11,7 +11,7 @@ from flask import (Flask, request, render_template, jsonify, send_from_directory
 from werkzeug.middleware.proxy_fix import ProxyFix
 from PIL import Image, ImageOps
 import threading, queue as qmod
-import dither, tickets, imprimantes, comptes, majs
+import dither, tickets, imprimantes, comptes, majs, programmes
 from plugins import charger_plugins
 import recettes
 
@@ -80,6 +80,9 @@ def lire_item(iid) -> dict:
 def version(item: dict, printer: str = "") -> dict:
     """Version pour une imprimante (sinon la première)."""
     vs = item["versions"]
+    p = imprimantes.obtenir(printer) if printer else None
+    if p and p["role"] == "page":                    # imprimante classique : la photo d'origine
+        return {"printer": printer, "fichier": f"{item['id']}_orig{item.get('ext', '.jpg')}"}
     if printer and printer != "auto":
         v = next((v for v in vs if v["printer"] == printer), None)
         if not v and len(vs) == 1 and vs[0]["fichier"].endswith("_dith.png"):
@@ -304,9 +307,10 @@ def api_dither():
         return jsonify(ok=False, error="Formats : JPG, PNG, WebP"), 415
     # Une version par imprimante configurée (ou seulement celles demandées)
     voulues = [x for x in request.form.get("printers", "").split(",") if x]
-    cibles = [i["id"] for i in imprimantes.liste() if not voulues or i["id"] in voulues]
+    cibles = [i["id"] for i in imprimantes.liste()
+              if i["role"] != "page" and (not voulues or i["id"] in voulues)]
     if not cibles:
-        return jsonify(ok=False, error="Aucune imprimante : ajoutez-en une dans ⚙️ Réglages"), 400
+        return jsonify(ok=False, error="Aucune imprimante thermique : ajoutez-en une dans ⚙️ Réglages"), 400
     try:
         p = dither.DitherParams.depuis_form(request.form)
     except ValueError as exc:
@@ -385,6 +389,9 @@ def api_plugins():
     metas = []
     for p in PLUGINS.values():
         m = json.loads(json.dumps(p["meta"]))
+        m.setdefault("categorie", "quotidien")
+        if m["categorie"] == "jeu" and not conf["modules"]["jeux"]:
+            continue                           # mini-jeux : module facultatif
         for pa in m.get("params", []):
             if m["id"] == "meteo" and pa["id"] == "ville":
                 pa["default"] = conf.get("meteo_ville") or pa.get("default", "")
@@ -403,6 +410,31 @@ def api_plugin_print(pid):
     except Exception as exc:
         return jsonify(ok=False, error=str(exc)), 500
 
+# --- Impressions programmées --------------------------------------------------
+@app.get("/api/programmes")
+def api_programmes():
+    conf = imprimantes.charger()
+    types = {k: {"nom": n, "page": pg} for k, (n, pg) in programmes.TYPES.items()
+             if k in PLUGINS or k in ("menu_jour", "menu_semaine", "courses")}
+    return jsonify(ok=True, programmes=programmes.lister(), etat=programmes.etat(), types=types,
+                   fuseau=conf.get("fuseau"), maintenant=programmes.maintenant().strftime("%H:%M"))
+
+@app.post("/api/programmes")
+def api_programmes_enregistrer():
+    d = request.get_json(force=True) or {}
+    return jsonify(ok=True, programmes=programmes.enregistrer(d.get("programmes", [])))
+
+@app.post("/api/programmes/<pid>/essayer")
+def api_programme_essayer(pid):
+    p = next((x for x in programmes.lister() if x["id"] == pid), None)
+    if not p:
+        return jsonify(ok=False, error="Programme introuvable"), 404
+    r = programmes.lancer(p, PLUGINS)
+    return (jsonify(ok=True, message=r["message"]) if r["ok"]
+            else (jsonify(ok=False, error=r["message"]), 500))
+
+threading.Thread(target=programmes.boucle, args=(PLUGINS,), daemon=True).start()
+
 # --- Réglages : imprimantes, AirPrint, préférences ---------------------------
 @app.get("/api/reglages")
 def api_reglages():
@@ -417,9 +449,9 @@ def api_reglages():
 def api_reglages_enregistrer():
     d = request.get_json(force=True) or {}
     c = imprimantes.charger()
-    for k in ("imprimantes", "ticket", "etiquette", "meteo_ville",
-              "marmiton_sync_heures", "bienvenue", "onglets", "cache_vignettes_mo",
-              "verifier_majs", "maj_ignoree"):
+    for k in ("imprimantes", "ticket", "etiquette", "page", "meteo_ville",
+              "marmiton_sync_heures", "bienvenue", "modules", "cache_vignettes_mo",
+              "verifier_majs", "maj_ignoree", "fuseau"):
         if k in d:
             c[k] = d[k]
     c = imprimantes.enregistrer(c)
@@ -429,6 +461,33 @@ def api_reglages_enregistrer():
         from recettes import recherche_web
         threading.Thread(target=recherche_web.ranger, daemon=True).start()
     return jsonify(ok=True, config=c, messages=msgs)
+
+# --- Sauvegarde complète (administrateurs) ------------------------------------
+@app.get("/api/reglages/sauvegarde.zip")
+def api_sauvegarde():
+    """Recettes, photos, planning, courses, comptes et réglages dans un zip.
+    Les bases SQLite sont copiées à chaud avec l'API de sauvegarde (cohérentes)."""
+    import sqlite3, tempfile, zipfile
+    buf = tempfile.SpooledTemporaryFile(max_size=64 << 20)
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z, tempfile.TemporaryDirectory() as tmp:
+        for nom in ("recettes.db", "comptes.db"):
+            src = DATA / nom
+            if src.exists():
+                dst = Path(tmp) / nom
+                with sqlite3.connect(src) as a, sqlite3.connect(dst) as b:
+                    a.backup(b)
+                z.write(dst, nom)
+        for f in ("config.json", "programmes-etat.json"):
+            if (DATA / f).exists():
+                z.write(DATA / f, f)
+        for dossier in ("recettes/img", "galerie"):
+            for f in sorted((DATA / dossier).rglob("*")) if (DATA / dossier).exists() else []:
+                if f.is_file():
+                    z.write(f, str(f.relative_to(DATA)))
+    buf.seek(0)
+    from flask import send_file
+    return send_file(buf, mimetype="application/zip", as_attachment=True,
+                     download_name=f"papillote-{time.strftime('%Y-%m-%d')}.zip")
 
 # --- Mises à jour (discret : pastille + carte dans Réglages, admins seulement)
 @app.get("/api/majs")

@@ -8,7 +8,7 @@ import tickets
 from tickets import txt, INIT, CP858, ALIGN_C, BOLD_ON, BOLD_OFF, DOUBLE, \
                     NORMAL, FEED_CUT
 
-PLUGIN = {"id": "labyrinthe", "name": "Labyrinthe", "icon": "🌀",
+PLUGIN = {"id": "labyrinthe", "categorie": "jeu", "name": "Labyrinthe", "icon": "🌀",
           "desc": "Jeu pour petits et grands, solution incluse",
           "params": [{"id": "niveau", "label": "Niveau", "type": "select",
                       "options": ["facile", "moyen", "difficile"],

@@ -26,6 +26,7 @@ class Options:
     commentaire: bool = True
     cases: bool = True                # cases à cocher devant les ingrédients
     etapes_espacees: bool = True
+    imprimante: str = ""              # id ; vide = imprimante par défaut
 
     @classmethod
     def depuis(cls, d: dict | None) -> "Options":
@@ -34,7 +35,13 @@ class Options:
         for k in o.__dataclass_fields__:
             if k in d:
                 v = d[k]
-                setattr(o, k, int(v or 0) if k == "portions" else bool(v))
+                if k == "portions":
+                    v = int(v or 0)
+                elif k == "imprimante":
+                    v = str(v or "")
+                else:
+                    v = str(v).lower() not in ("0", "false", "", "none", "non")
+                setattr(o, k, v)
         return o
 
 
@@ -235,8 +242,69 @@ def format_courant() -> None:
     tickets.configurer(imprimantes.par_role("ticket"))
 
 
-def imprimer(r: dict, o: Options) -> None:
-    tickets.imprimante()
-    tickets.envoyer(escpos(mise_en_page(r, o)), r.get("titre", "Recette"))
+def choisir_imprimante(pid: str = "") -> dict:
+    """Imprimante pour une recette : celle demandée, sinon tickets, sinon classique."""
+    import imprimantes
+    p = imprimantes.obtenir(pid) if pid else None
+    p = p or imprimantes.par_role("ticket") or imprimantes.par_role("page")
+    if not p:
+        raise RuntimeError("Aucune imprimante : ajoutez-en une dans ⚙️ Réglages, "
+                           "ou utilisez le bouton PDF pour imprimer depuis cet appareil")
+    if p["role"] == "etiquette":
+        raise RuntimeError(f"« {p['nom']} » est une imprimante à étiquettes : "
+                           "choisissez l'imprimante à tickets ou l'imprimante classique")
+    return p
+
+
+def imprimer(r: dict, o: Options) -> dict:
+    import imprimantes, documents
+    p = choisir_imprimante(o.imprimante)
+    titre = r.get("titre", "Recette")
+    if p["role"] == "page":
+        imprimantes.imprimer_pdf(p, documents.recette(r, o, format_page(p)), titre)
+    else:
+        tickets.configurer(p)
+        imprimantes.envoyer(p, escpos(mise_en_page(r, o)), titre)
     if r.get("id"):
         db.marquer_imprimee(r["id"])
+    return p
+
+
+def format_page(p: dict | None) -> str:
+    return "Letter" if p and abs(p.get("largeur_mm", 210) - 215.9) < 1 else "A4"
+
+
+# ------------------------------------------------------------ courses et menu sur ticket
+def blocs_courses(rayons: list, titre: str = "Liste de courses") -> list[Bloc]:
+    b = [Bloc("texte", titre, gras=True, haut=True, centre=True), Bloc("vide")]
+    for nom, items in rayons:
+        b.append(Bloc("texte", f" {nom.upper()} ", gras=True, inverse=True))
+        for it in items:
+            q = f" ({it['quantite']})" if it.get("quantite") else ""
+            b.append(Bloc("texte", f"[ ] {it['texte']}{q}"))
+        b.append(Bloc("vide"))
+    if not rayons:
+        b.append(Bloc("texte", "La liste est vide.", centre=True))
+    return b
+
+
+def blocs_menu(jours: list, titre: str = "Menu de la semaine") -> list[Bloc]:
+    b = [Bloc("texte", titre, gras=True, haut=True, centre=True), Bloc("ligne")]
+    for jour, repas in jours:
+        b.append(Bloc("texte", jour.upper(), gras=True))
+        for moment, plat in repas or [("", "-")]:
+            b.append(Bloc("texte", (f"{moment} : " if moment else "  ") + plat))
+        b.append(Bloc("vide"))
+    return b
+
+
+def imprimer_document(blocs: list[Bloc], pdf_fn, titre: str, pid: str = "") -> dict:
+    """Ticket (blocs ESC/POS) ou PDF A4 selon l'imprimante choisie."""
+    import imprimantes
+    p = choisir_imprimante(pid)
+    if p["role"] == "page":
+        imprimantes.imprimer_pdf(p, pdf_fn(format_page(p)), titre)
+    else:
+        tickets.configurer(p)
+        imprimantes.envoyer(p, escpos(blocs), titre)
+    return p

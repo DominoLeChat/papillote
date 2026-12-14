@@ -3,11 +3,12 @@
    Tout est enregistré côté serveur dans /data/config.json. */
 
 let CONFIG = null, MODELES = {}, LANGAGES = {}, CODEPAGES = [];
+const ICONE_ROLE = { ticket: '🧾', etiquette: '🏷', page: '🖨' };
+const imprimantesRecette = () => (CONFIG?.imprimantes || []).filter(p => p.role === 'ticket' || p.role === 'page');
 
 async function chargerConfig() {
   const j = await api('/api/reglages');
   CONFIG = j.config; MODELES = j.modeles; LANGAGES = j.langages; CODEPAGES = j.codepages;
-  $('#bandeauConfig').hidden = CONFIG.imprimantes.length > 0;
   remplirSelectStudio();
   appliquerOnglets();
   return CONFIG;
@@ -16,11 +17,12 @@ async function chargerConfig() {
 function remplirSelectStudio() {
   const zone = $('#p_cibles'); if (!zone) return;
   const avant = new Set([...zone.querySelectorAll('input:not(:checked)')].map(c => c.value));
-  zone.innerHTML = CONFIG.imprimantes.length
-    ? '<span class="doux">Versions préparées pour</span>' + CONFIG.imprimantes.map(p => `
+  const thermiques = CONFIG.imprimantes.filter(p => p.role !== 'page');
+  zone.innerHTML = thermiques.length
+    ? '<span class="doux">Versions préparées pour</span>' + thermiques.map(p => `
       <label class="puce"><input type="checkbox" value="${esc(p.id)}" ${avant.has(p.id) ? '' : 'checked'}>
         ${p.role === 'ticket' ? '🧾' : '🏷'} ${esc(p.nom)}</label>`).join('')
-    : '<span class="doux">Aucune imprimante : ajoutez-en une dans ⚙️ Réglages</span>';
+    : '<span class="doux">Aucune imprimante thermique : ajoutez-en une dans ⚙️ Réglages</span>';
   if (typeof majToutImprimer === 'function') majToutImprimer();
 }
 
@@ -29,29 +31,44 @@ async function chargerReglages() {
   const c = CONFIG;
   $('#listeImprimantes').innerHTML = c.imprimantes.map(p => `
     <div class="imp">
-      <div class="ic">${p.role === 'ticket' ? '🧾' : '🏷'}</div>
+      <div class="ic">${ICONE_ROLE[p.role]}</div>
       <div class="desc"><strong>${esc(p.nom)}</strong>
         ${c.ticket === p.id ? '<span class="tag">Tickets et recettes</span>' : ''}
         ${c.etiquette === p.id ? '<span class="tag">Étiquettes</span>' : ''}
+        ${c.page === p.id ? '<span class="tag">Fiches A4</span>' : ''}
         <br>
         <small>${esc(p.resume)}</small><br><small class="uri">${esc(p.uri || 'adresse à régler')}</small></div>
       <div class="actions">
-        <label class="coche air" title="Visible depuis l'iPhone, l'iPad et le Mac">
-          <input type="checkbox" ${p.airprint ? 'checked' : ''} onchange="basculerAirprint('${p.id}', this.checked)"> 📲 AirPrint</label>
+        ${p.role === 'page' ? '' : `<label class="coche air" title="Visible depuis l'iPhone, l'iPad et le Mac">
+          <input type="checkbox" ${p.airprint ? 'checked' : ''} onchange="basculerAirprint('${p.id}', this.checked)"> 📲 AirPrint</label>`}
         <button class="btn sec petit" onclick="testerImprimante('${p.id}', this)">Page de test</button>
         <button class="btn sec petit" onclick="editerImprimante('${p.id}')">Modifier</button>
         <button class="btn danger petit" onclick="supprimerImprimante('${p.id}')">Supprimer</button>
       </div>
-    </div>`).join('') || `<p class="aide">Aucune imprimante. Branchez-la, allumez-la puis cliquez « ＋ Ajouter » :
+    </div>`).join('') || `<p class="aide">Aucune imprimante : c'est facultatif. Chaque recette s'imprime déjà
+      depuis votre téléphone ou votre ordinateur avec le bouton 📄 PDF.<br>Pour imprimer directement d'un clic sur une
+      imprimante à tickets, à étiquettes ou de bureau, branchez-la, allumez-la puis cliquez « ＋ Ajouter » :
       Papillote la détecte et propose le bon modèle.</p>`;
 
   const opts = role => `<option value="">—</option>` + c.imprimantes.filter(p => p.role === role)
     .map(p => `<option value="${esc(p.id)}" ${c[role] === p.id ? 'selected' : ''}>${esc(p.nom)}</option>`).join('');
+  const m = c.modules || {};
   $('#preferences').innerHTML = `
+    <h2>🧩 Modules</h2>
+    <p class="aide">Papillote reste un carnet de recettes simple ; activez seulement ce qui vous sert.</p>
+    <label class="coche"><input type="checkbox" id="pr_mod_photos" ${m.photos ? 'checked' : ''} onchange="basculerModule('photos', this.checked)">
+      <span><b>🎨 Photos</b> : tramage des photos (détourage IA) et galerie, pour les imprimantes thermiques ou classiques</span></label>
+    <label class="coche"><input type="checkbox" id="pr_mod_jeux" ${m.jeux ? 'checked' : ''} onchange="basculerModule('jeux', this.checked)">
+      <span><b>🎲 Mini-jeux</b> : sudoku, labyrinthe, morpion, feuilles de score (onglet Tickets)</span></label>
+    <hr class="sep">
     <h2>⚙️ Préférences</h2>
     <div class="ligne2">
       <div><label>Imprimante des tickets et recettes</label><select id="pr_ticket">${opts('ticket')}</select></div>
       <div><label>Imprimante des étiquettes (photos)</label><select id="pr_etiquette">${opts('etiquette')}</select></div>
+      <div><label>Imprimante classique (fiches A4)</label><select id="pr_page">${opts('page')}</select></div>
+      <div><label>Fuseau horaire</label><input id="pr_fuseau" value="${esc(c.fuseau || 'Europe/Paris')}" list="pr_fuseaux">
+        <datalist id="pr_fuseaux">${['Europe/Paris', 'Europe/Brussels', 'Europe/Zurich', 'America/Montreal', 'Indian/Reunion',
+          'America/Martinique', 'Pacific/Noumea', 'Africa/Casablanca', 'UTC'].map(f => `<option>${f}</option>`).join('')}</datalist></div>
       <div><label>Ville par défaut (météo)</label><input id="pr_ville" value="${esc(c.meteo_ville)}"></div>
       <div><label>Synchro Marmiton automatique</label><select id="pr_marmiton">
         ${[[0, 'Manuelle'], [6, 'Toutes les 6 h'], [24, 'Tous les jours'], [168, 'Toutes les semaines']]
@@ -64,9 +81,15 @@ async function chargerReglages() {
     <label class="coche"><input type="checkbox" id="pr_majs" ${c.verifier_majs !== false ? 'checked' : ''}>
       Rechercher les mises à jour de Papillote</label>
     <p class="aide" id="pr_version"></p>
-    <p><button class="btn" id="pr_ok">Enregistrer</button> <span class="aide" id="pr_msg"></span></p>`;
+    <p><button class="btn" id="pr_ok">Enregistrer</button> <span class="aide" id="pr_msg"></span></p>
+    <hr class="sep">
+    <h2>💾 Sauvegarde</h2>
+    <p class="aide">Tout Papillote dans un fichier : recettes et photos, planning, courses, comptes et réglages.
+      Pour restaurer, décompressez-le dans le volume <code>/data</code> du conteneur arrêté, puis redémarrez.</p>
+    <p><a class="btn sec" href="/api/reglages/sauvegarde.zip">⬇ Télécharger la sauvegarde</a></p>`;
   $('#pr_ok').onclick = async () => {
     await sauverConfig({ ticket: $('#pr_ticket').value, etiquette: $('#pr_etiquette').value,
+      page: $('#pr_page').value, fuseau: $('#pr_fuseau').value.trim() || 'Europe/Paris',
       meteo_ville: $('#pr_ville').value,
       marmiton_sync_heures: +$('#pr_marmiton').value,
       cache_vignettes_mo: +$('#pr_cache').value, verifier_majs: $('#pr_majs').checked });
@@ -92,6 +115,11 @@ async function afficherCache(j) {
 }
 
 /* AirPrint : un interrupteur par imprimante, directement dans la liste */
+async function basculerModule(nom, actif) {
+  await sauverConfig({ modules: { ...(CONFIG.modules || {}), [nom]: actif } });
+  toast(actif ? 'Module activé' : 'Module désactivé');
+}
+
 async function basculerAirprint(id, actif) {
   const imps = CONFIG.imprimantes.map(p => p.id === id ? { ...p, airprint: actif } : p);
   await sauverConfig({ imprimantes: imps });
@@ -153,7 +181,7 @@ function editerImprimante(id, detectee = null) {
    o.role : limite les modèles proposés ; o.apres(imprimante) : après l'enregistrement. */
 function formulaireImprimante(conteneur, exist, detectee, o = {}) {
   const roleOk = k => !o.role || MODELES[k].role === o.role;
-  const defaut = o.role === 'etiquette' ? 'zpl-203' : 'escpos-80';
+  const defaut = o.role === 'etiquette' ? 'zpl-203' : o.role === 'page' ? 'page-a4' : 'escpos-80';
   const guess = detectee?.modele && roleOk(detectee.modele) ? detectee.modele : null;
   const mid = exist?.modele || guess || defaut;
   const p = exist ? { ...exist } : { ...MODELES[mid], modele: mid, uri: detectee?.uri || '',
@@ -169,7 +197,7 @@ function formulaireImprimante(conteneur, exist, detectee, o = {}) {
     <p class="aide" id="im_aide"></p>
     <label>Adresse</label>
     <input id="im_uri" value="${esc(p.uri)}" placeholder="usb://…, serial:/dev/ttyUSB0, socket://192.168.1.50:9100">
-    <p class="aide">Exemples : <code>socket://192.168.1.50:9100</code> (réseau),
+    <p class="aide">Exemples : <code>socket://192.168.1.50:9100</code> (réseau), <code>ipp://192.168.1.20/ipp/print</code> (imprimante de bureau),
       <code>serial:/dev/ttyUSB0?baud=19200</code> (série), ou l'adresse <code>usb://</code> détectée.</p>
     <div id="im_serie" ${serie ? '' : 'hidden'}><label>Vitesse du port série (bauds, = DIP switches)</label>
       <select id="im_baud">${[9600, 19200, 38400, 57600, 115200].map(b => `<option ${+baud === b ? 'selected' : ''}>${b}</option>`).join('')}</select></div>
@@ -192,15 +220,16 @@ function formulaireImprimante(conteneur, exist, detectee, o = {}) {
     <div id="im_cups"><label>Pilote CUPS</label>
       <input id="im_pil_q" placeholder="Chercher un pilote : dymo 450, brother ql-700…">
       <select id="im_pil"><option value="${esc(p.pilote || '')}">${esc(p.pilote || 'IPP Everywhere (imprimantes réseau récentes)')}</option></select></div>
-    <label class="coche"><input type="checkbox" id="im_air" ${p.airprint ? 'checked' : ''}> Partager en AirPrint</label>
+    <label class="coche" id="im_air_l"><input type="checkbox" id="im_air" ${p.airprint ? 'checked' : ''}> Partager en AirPrint</label>
     <p><button class="btn" id="im_ok">${exist ? 'Enregistrer' : (o.texteOk || 'Ajouter')}</button></p>`;
 
   const majChamps = () => {
     const m = MODELES[$('#im_modele').value];
     $('#im_aide').textContent = m.aide || '';
     $('#im_ticket').hidden = m.role !== 'ticket';
-    $('#im_etiq').hidden = m.role === 'ticket';
+    $('#im_etiq').hidden = m.role !== 'etiquette';
     $('#im_cups').hidden = m.langage !== 'cups';
+    $('#im_air_l').hidden = m.role === 'page';
   };
   $('#im_modele').onchange = () => {
     const m = MODELES[$('#im_modele').value];
@@ -227,8 +256,9 @@ function formulaireImprimante(conteneur, exist, detectee, o = {}) {
     const n = { ...(exist || {}), nom: $('#im_nom').value, modele: $('#im_modele').value, role: m.role,
       langage: m.langage, uri, largeur_px: +$('#im_lpx').value, codepage: $('#im_cp').value,
       coupe: $('#im_coupe').value === '1', largeur_mm: +$('#im_lmm').value, hauteur_mm: +$('#im_hmm').value,
-      dpi: m.role === 'ticket' ? m.dpi : +$('#im_dpi').value, densite: +$('#im_dens').value,
-      vitesse: +$('#im_vit').value, pilote: $('#im_pil').value, airprint: $('#im_air').checked };
+      dpi: m.role === 'etiquette' ? +$('#im_dpi').value : m.dpi, densite: +$('#im_dens').value,
+      vitesse: +$('#im_vit').value, pilote: $('#im_pil').value, airprint: m.role !== 'page' && $('#im_air').checked };
+    if (m.role === 'page') { n.largeur_mm = m.largeur_mm; n.hauteur_mm = m.hauteur_mm; }
     const liste = exist ? CONFIG.imprimantes.map(x => x.id === exist.id ? n : x) : [...CONFIG.imprimantes, n];
     try {
       const role = {};

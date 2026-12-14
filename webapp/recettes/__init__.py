@@ -6,6 +6,7 @@ from flask import (Blueprint, jsonify, request, send_from_directory, redirect,
                    send_file, Response)
 from PIL import Image
 
+import tickets as tickets_mod
 from . import db, importer, recherche_web, marmiton, impression
 
 log = logging.getLogger("recettes")
@@ -99,6 +100,30 @@ def export():
     return Response(json.dumps(items, ensure_ascii=False, indent=1),
                     mimetype="application/json",
                     headers={"Content-Disposition": "attachment; filename=recettes.json"})
+
+
+@bp.post("/api/recettes/import-json")
+def importer_json():
+    """Réimporte un export JSON de Papillote (fusion : rien n'est écrasé sauf le contenu)."""
+    f = request.files.get("file")
+    try:
+        items = json.load(f.stream) if f else (request.get_json(force=True) or [])
+        if isinstance(items, dict):
+            items = items.get("recettes", [])
+        n = 0
+        for it in items[:20000]:
+            if not isinstance(it, dict) or not str(it.get("titre", "")).strip():
+                continue
+            champs = {k: v for k, v in it.items() if k in db.EDITABLES | {"url", "source", "note_web", "marmiton"}}
+            champs["url"] = champs.get("url") or None
+            if not champs["url"] and db.conn().execute(
+                    "SELECT 1 FROM recettes WHERE url IS NULL AND titre=?", (champs["titre"],)).fetchone():
+                continue                     # recette maison déjà présente
+            db.ajouter(champs)
+            n += 1
+        return jsonify(ok=True, importees=n)
+    except (ValueError, TypeError) as exc:
+        return _err(ValueError(f"Fichier illisible : {exc}"))
 
 
 # ------------------------------------------------------------ import
@@ -214,10 +239,42 @@ def imprimer(rid):
     if not r:
         return _err(ValueError("Introuvable"), 404)
     try:
-        impression.imprimer(r, o)
-        return jsonify(ok=True)
+        p = impression.imprimer(r, o)
+        return jsonify(ok=True, imprimante=p["id"], role=p["role"])
     except Exception as exc:
         return _err(exc, 500)
+
+
+def _pdf_recette(rid):
+    import documents, imprimantes
+    _, o = _recette_et_options()
+    r = db.obtenir(rid)
+    if not r:
+        return None, None
+    return r, documents.recette(r, o, impression.format_page(imprimantes.par_role("page")))
+
+
+@bp.get("/api/recettes/<int:rid>/fiche.pdf")
+def fiche_pdf(rid):
+    """Fiche A4 : imprimable depuis n'importe quel appareil (bouton PDF)."""
+    r, pdf = _pdf_recette(rid)
+    if not r:
+        return _err(ValueError("Introuvable"), 404)
+    nom = re.sub(r"[^\w\- ]+", "", r["titre"])[:60].strip() or "recette"
+    return send_file(io.BytesIO(pdf), mimetype="application/pdf", download_name=f"{nom}.pdf",
+                     as_attachment=_bool(request.args.get("telecharger")))
+
+
+@bp.get("/api/recettes/<int:rid>/apercu-page.png")
+def apercu_page(rid):
+    import documents
+    r, pdf = _pdf_recette(rid)
+    if not r:
+        return _err(ValueError("Introuvable"), 404)
+    png = documents.apercu_png(pdf)
+    if not png:
+        return _err(ValueError("Aperçu indisponible (poppler absent)"), 501)
+    return send_file(io.BytesIO(png), mimetype="image/png")
 
 
 @bp.get("/api/recettes/<int:rid>/apercu.png")
@@ -226,7 +283,12 @@ def apercu(rid):
     r = db.obtenir(rid)
     if not r:
         return _err(ValueError("Introuvable"), 404)
-    impression.format_courant()
+    import imprimantes
+    p = imprimantes.obtenir(o.imprimante) if o.imprimante else None
+    if p and p["role"] == "ticket":
+        tickets_mod.configurer(p)
+    else:
+        impression.format_courant()
     png = impression.apercu_png(impression.mise_en_page(r, o))
     return send_file(io.BytesIO(png), mimetype="image/png")
 
@@ -271,6 +333,7 @@ def marmiton_sync():
 
 
 def init(app):
+    from . import organisation        # noqa: F401  (planning, courses, mode cuisine)
     db.conn()
     app.register_blueprint(bp)
     marmiton.boucle_auto()

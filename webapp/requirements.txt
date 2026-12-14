@@ -6,3 +6,5 @@ qrcode[pil]>=7.4
 numpy>=1.26
 opencv-python-headless>=4.9
 recipe-scrapers==15.14.0
+fpdf2>=2.8,<3
+tzdata

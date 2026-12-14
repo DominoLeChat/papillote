@@ -4,10 +4,11 @@
 
 <p align="center"><a href="https://github.com/DominoLeChat/papillote/actions/workflows/images.yml"><img src="https://github.com/DominoLeChat/papillote/actions/workflows/images.yml/badge.svg" alt="Images Docker"></a></p>
 
-<p align="center"><strong>Vos recettes sur ticket de caisse, vos photos sur étiquette.</strong><br>
-Un carnet de recettes avec un vrai moteur de recherche, un studio photo avec tramage et détourage IA,
-et AirPrint pour imprimer depuis l'iPhone et le Mac. Pour imprimantes à tickets (ESC/POS) et
-à étiquettes (Zebra ZPL/EPL2, TSPL, Dymo, Brother…). Une image, dix lignes de configuration.</p>
+<p align="center"><strong>Le carnet de recettes de la maison, qui imprime si vous le voulez.</strong><br>
+Recherche dans votre carnet et sur le web, favoris et notes, planning des repas, liste de courses
+rangée par rayon, mode cuisine pas à pas. En option : impression sur une imprimante classique (A4)
+ou thermique (tickets, étiquettes), impressions programmées (météo du matin, blague du goûter, menu du jour),
+photos tramées et mini-jeux. Une image Docker, dix lignes de configuration.</p>
 
 <p align="center"><img src="docs/captures/recettes.png" alt="Le carnet de recettes" width="900"></p>
 
@@ -31,14 +32,14 @@ volumes:
   papillote:
 ```
 
-Déployez et ouvrez `http://<serveur>:8080`. Créez d'abord le **compte administrateur**, puis un **assistant** vous guide :
-il détecte les imprimantes branchées en USB, en série ou sur le réseau, propose le bon modèle, imprime
-une page de test, puis vous laisse choisir les fonctions voulues (photos, tickets à thème, AirPrint,
-météo, synchro Marmiton). C'est tout : aucune variable d'environnement, aucun fichier à éditer.
+Déployez et ouvrez `http://<serveur>:8080`. Créez d'abord le **compte administrateur**, puis un **assistant** vous guide.
+Il demande quelles imprimantes vous avez (**aucune** est une réponse valable : chaque fiche se télécharge alors en PDF),
+les détecte en USB, en série ou sur le réseau, propose le bon modèle et imprime une page de test.
+Il vous laisse ensuite activer les modules facultatifs. Aucune variable d'environnement, aucun fichier à éditer.
 
-| Bienvenue | Détection | Fonctions |
-|---|---|---|
-| <img src="docs/captures/bienvenue.png" alt="Assistant : bienvenue"> | <img src="docs/captures/bienvenue-tickets.png" alt="Assistant : imprimante à tickets"> | <img src="docs/captures/bienvenue-fonctions.png" alt="Assistant : fonctions"> |
+| Bienvenue | Fonctions |
+|---|---|
+| <img src="docs/captures/bienvenue.png" alt="Assistant : quelles imprimantes ?"> | <img src="docs/captures/bienvenue-fonctions.png" alt="Assistant : fonctions"> |
 
 Tout reste modifiable ensuite dans **⚙️ Réglages**, où l'assistant peut aussi être relancé.
 
@@ -46,7 +47,7 @@ Tout reste modifiable ensuite dans **⚙️ Réglages**, où l'assistant peut au
 
 ## Ce que ça fait
 
-### 🍳 Onglet Recettes
+### 🍳 Recettes
 
 | | |
 |---|---|
@@ -55,39 +56,72 @@ Tout reste modifiable ensuite dans **⚙️ Réglages**, où l'assistant peut au
 - **Recherche plein texte** dans tout le carnet (titre, ingrédients, étapes, étiquettes et notes perso),
   insensible aux accents : « creme » trouve « crème ».
 - **Recherche sur le web** en un clic, sur Marmiton, 750g, CuisineAZ, Journal des Femmes et Cookpad en même temps.
-  Chaque résultat peut être ajouté au carnet ou **imprimé directement**.
 - **Import depuis n'importe quelle adresse** grâce à [recipe-scrapers](https://github.com/hhursev/recipe-scrapers)
   (plus de 700 sites), avec un repli sur le format standard schema.org/Recipe pour les autres.
-- **Favoris ❤, notes ★ sur 5, étiquettes et commentaires perso.** Les notes perso s'impriment en bas du ticket.
+- **Favoris ❤, notes ★ sur 5, étiquettes et notes perso**, saisie manuelle des recettes de famille, photo personnalisée.
 - **Filtres** : favoris, temps max, note minimale, catégorie, étiquette, site source.
-  **Tris** : récentes, pertinence, mieux notées, plus rapides, A → Z, plus imprimées.
-- **Ticket sur mesure** : nombre de personnes (les quantités sont recalculées : « 200 g » pour 4 devient « 300 g » pour 6),
-  photo tramée, QR code vers la recette d'origine, cases à cocher pour les courses.
-  **L'aperçu à l'écran est exactement ce qui sort de l'imprimante.**
-- **Saisie manuelle** des recettes de famille, photo personnalisée, export JSON de tout le carnet.
-- **Synchronisation des favoris Marmiton** et ajout depuis le menu Partager d'iOS.
+  **Tris** : récentes, pertinence, mieux notées, plus rapides, A → Z, plus cuisinées, pas faites depuis longtemps.
+- **Nombre de personnes ajustable** : les quantités sont recalculées (« 200 g » pour 4 devient « 300 g » pour 6).
+- Depuis chaque fiche : **👨‍🍳 Cuisiner**, **📅 Planifier**, **🛒 Aux courses**, **📄 PDF** et, si vous avez une imprimante, **🖨 Imprimer**.
+- **Synchronisation des favoris Marmiton**, ajout depuis le menu Partager d'iOS, export et import JSON du carnet.
 
-| Recherche | Filtres | Sur téléphone |
-|---|---|---|
-| <img src="docs/captures/recherche.png" alt="Recherche"> | <img src="docs/captures/filtres.png" alt="Filtres"> | <img src="docs/captures/mobile.png" width="180" alt="Mobile"> <img src="docs/captures/mobile-reglages.png" width="180" alt="Mobile, réglages"> |
+### 📅 Planning des repas
 
-### 🎨 Onglet Images
+Midi et soir, semaine par semaine. Une recette du carnet ou un simple texte (« restes », « pizza »),
+le nombre de personnes, et un glisser-déposer pour changer de jour. En un clic, tous les ingrédients de la semaine
+partent dans la liste de courses. Le menu s'imprime (ticket ou A4) ou se télécharge en PDF pour le frigo.
 
-Glisser des photos, détourage IA (rembg), tramage Atkinson ou Floyd-Steinberg calibré pour le papier
-thermique, galerie, impression au point près. Pas besoin de choisir l'imprimante avant : chaque photo est
-préparée d'un coup pour toutes vos imprimantes (rouleau de tickets, étiquettes…), chacune à son format
-et avec ses propres réglages. Une petite barre propose ensuite d'imprimer, sur l'imprimante de votre choix.
+<img src="docs/captures/planning.png" alt="Planning des repas" width="900">
+
+### 🛒 Liste de courses
+
+Partagée par toute la maison et mise à jour toute seule. Les ingrédients sont analysés et **les quantités s'additionnent**
+(200 g + 300 g de farine = 500 g), puis rangés **par rayon** : fruits et légumes, boucherie, crèmerie, épicerie…
+On coche au magasin, sur son téléphone. La liste s'imprime aussi, sur ticket ou en A4.
+
+| Ordinateur | Téléphone |
+|---|---|
+| <img src="docs/captures/courses.png" alt="Liste de courses"> | <img src="docs/captures/mobile-courses.png" width="260" alt="Liste de courses sur téléphone"> |
+
+### 👨‍🍳 Mode cuisine
+
+Plein écran, une étape à la fois en gros caractères, à faire défiler d'un geste. Les durées du texte
+(« cuire 25 minutes ») deviennent des **minuteurs** qui sonnent et vibrent. L'écran reste allumé et les ingrédients
+se cochent au fur et à mesure.
+
+| | |
+|---|---|
+| <img src="docs/captures/cuisine.png" alt="Mode cuisine"> | <img src="docs/captures/mobile-cuisine.png" width="260" alt="Mode cuisine sur téléphone"> |
+
+### 🖨 Impressions (facultatif)
+
+- **Imprimante classique** (jet d'encre ou laser, A4 ou Letter) : une jolie fiche recette avec photo, ingrédients
+  à cocher, étapes numérotées et QR code. Les modèles réseau récents (AirPrint, IPP Everywhere) marchent sans pilote.
+- **Imprimante à tickets** : la recette sur rouleau 58 ou 80 mm. **L'aperçu à l'écran est exactement ce qui sort de l'imprimante.**
+- **Impressions programmées** : choisissez les jours, l'heure et l'imprimante. Par exemple la météo (Météo-France) à 7 h 30 en semaine,
+  une blague au goûter (la réponse est imprimée tête en bas), le menu du jour à 11 h, la liste de courses le samedi matin.
+- **Petits tickets à la demande** : météo, blague du jour, citation, bande dessinée.
+
+| Fiche A4 | Impressions programmées |
+|---|---|
+| <img src="docs/captures/fiche-a4.png" alt="Fiche A4"> | <img src="docs/captures/impressions.png" alt="Impressions programmées"> |
+
+### 🧩 Modules facultatifs (désactivés par défaut)
+
+À activer dans **⚙️ Réglages → Modules** :
+
+- **🎨 Photos** : glisser des photos, détourage IA (rembg), tramage Atkinson ou Floyd-Steinberg calibré pour le papier
+  thermique, galerie. Chaque photo est préparée d'un coup pour toutes vos imprimantes thermiques ; l'original part
+  tel quel, en couleur, sur l'imprimante classique.
+- **🎲 Mini-jeux** : sudoku, labyrinthe, morpion, feuilles de score, adaptés à la largeur du rouleau.
 
 <img src="docs/captures/images-versions.png" alt="Une version par imprimante" width="700">
 
-<img src="docs/captures/images.png" alt="Studio d'images" width="700">
+### 📱 Sur téléphone
 
-### 🧩 Onglet Autres
-
-Les tickets à thème : météo (Météo-France), sudoku, labyrinthe, morpion, feuille de score, citation, bande dessinée.
-Ils s'adaptent à la largeur du rouleau (58 ou 80 mm).
-
-<img src="docs/captures/autres.png" alt="Autres tickets" width="700">
+| Carnet | Planning |
+|---|---|
+| <img src="docs/captures/mobile.png" width="280" alt="Carnet sur téléphone"> | <img src="docs/captures/mobile-planning.png" width="280" alt="Planning sur téléphone"> |
 
 ## Comptes et accès depuis Internet
 
@@ -115,11 +149,13 @@ AirPrint (port 631) ne passe pas par ces comptes : il est fait pour le réseau l
 
 ## Imprimantes compatibles
 
-Tout se règle dans **⚙️ Réglages**. Chaque imprimante a un rôle : **tickets** (rouleau, pour les recettes
-et les tickets de l'onglet Autres) ou **étiquettes** (format fixe, pour les photos et les PDF).
+L'impression est facultative. Tout se règle dans **⚙️ Réglages**. Chaque imprimante a un rôle : **classique**
+(A4 ou Letter, pour les fiches recettes, menus et listes de courses), **tickets** (rouleau, pour les recettes et
+les petits tickets) ou **étiquettes** (format fixe, pour les photos et les PDF).
 
 | Modèle proposé | Langage | Exemples |
 |---|---|---|
+| Imprimante classique A4 / Letter | PDF via CUPS | HP, Canon, Epson, Brother… (AirPrint / IPP Everywhere sans pilote, ou pilote CUPS) |
 | Ticket 80 mm (576 points) | ESC/POS | Epson TM-T20, TM-T88V/VI, TM-m30, Xprinter, Munbyn, Rongta… |
 | Ticket 80 mm (512 points) | ESC/POS | Epson TM-T88II/III/IV |
 | Ticket 58 mm (384 points) | ESC/POS | Petites imprimantes 58 mm USB ou série |
@@ -132,7 +168,8 @@ La largeur du rouleau, la taille des étiquettes, la résolution, la noirceur, l
 (accents) et le massicot sont réglables pour chaque imprimante.
 
 **Liaisons** : USB (`usb://…`, détecté automatiquement), série (`serial:/dev/ttyUSB0?baud=19200`,
-vitesse réglable selon les DIP switches) et réseau (`socket://192.168.1.50:9100`).
+vitesse réglable selon les DIP switches) et réseau (`socket://192.168.1.50:9100`, ou `ipp://192.168.1.20/ipp/print`
+pour une imprimante de bureau).
 
 <img src="docs/captures/reglages-imprimantes.png" alt="Réglages des imprimantes" width="800">
 
@@ -173,8 +210,10 @@ Le cookie reste sur votre serveur, dans `recettes.db`.
   Papillote vérifie toutes les 12 h s'il existe une version plus récente. Si c'est le cas, une pastille discrète
   apparaît sur ⚙️ Réglages, avec la liste des nouveautés. Seuls les administrateurs la voient, et elle se désactive
   dans les préférences. La vérification passe par l'API publique de GitHub et n'envoie aucune donnée.
-- **Sauvegarder** : tout est dans le volume `papillote` (carnet de recettes, photos, galerie, réglages, file CUPS).
-  Le carnet s'exporte aussi en JSON depuis le menu ＋ de l'onglet Recettes.
+- **Sauvegarder** : tout est dans le volume `papillote` (carnet, photos, planning, courses, comptes, réglages).
+  **⚙️ Réglages → Sauvegarde** télécharge le tout dans un zip ; pour restaurer, décompressez-le dans le volume
+  et redémarrez. Le carnet seul s'exporte et se réimporte en JSON depuis le menu ＋ de l'onglet Recettes.
+- **Fuseau horaire** : les impressions programmées suivent celui des Réglages (Europe/Paris par défaut).
 - **Vous venez de l'ancienne version (deux conteneurs)** ? Remplacez `papillote:/data` par le chemin de votre
   ancien dossier `data` (par exemple `/srv/print/data:/data`) : la galerie et le modèle IA sont repris.
   Ajoutez ensuite vos imprimantes dans les Réglages.
@@ -199,8 +238,11 @@ docker/             démarrage du conteneur et filtre CUPS générique (PDF -> E
 webapp/
   app.py            serveur Flask (images, galerie, plugins, réglages)
   imprimantes.py    modèles, configuration, encodage et envoi aux imprimantes
-  recettes/         onglet Recettes : base SQLite + FTS5, import, recherche web, Marmiton, mise en page du ticket
-  plugins/          tickets de l'onglet Autres (un fichier = un ticket)
-  static/           interface (recettes.js, images.js, app.css)
+  documents.py      fiches A4 en PDF (recette, menu, liste de courses)
+  programmes.py     impressions programmées
+  recettes/         carnet (SQLite + FTS5), import, recherche web, Marmiton, ticket,
+                    planning.py, courses.py (analyse des ingrédients, rayons)
+  plugins/          petits tickets de l'onglet Impressions (un fichier = un ticket)
+  static/           interface (recettes.js, organisation.js, images.js, reglages.js, app.css)
 compose.yaml        la stack
 ```

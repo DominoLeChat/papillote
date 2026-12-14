@@ -3,7 +3,8 @@
 
 Toute la configuration vit dans DATA_DIR/config.json et s'édite depuis la page
 Réglages. Chaque imprimante a :
-  - un rôle : « ticket » (rouleau, ESC/POS) ou « etiquette » (format fixe) ;
+  - un rôle : « ticket » (rouleau, ESC/POS), « etiquette » (format fixe) ou
+    « page » (imprimante classique A4/Letter, jet d'encre ou laser, via CUPS) ;
   - un langage : escpos | zpl | epl2 | tspl | cups (pilote CUPS installé) ;
   - une adresse (URI CUPS) : usb://…, serial:/dev/ttyUSB0?baud=…, socket://ip:9100…
 
@@ -58,6 +59,23 @@ MODELES = {
              "mots": ["dymo", "brother", "ql-", "labelwriter"]},
 }
 
+# Imprimantes classiques (bureau) : PDF envoyé à CUPS, pilote IPP Everywhere
+# (imprimantes AirPrint/réseau récentes) ou pilote installé.
+_MOTS_PAGE = ["laserjet", "deskjet", "officejet", "envy", "pixma", "maxify", "ecotank", "workforce",
+              "expression", "mfc-", "dcp-", "hl-l", "imagerunner", "i-sensys", "xerox", "lexmark",
+              "kyocera", "ricoh", "samsung", "color laser", "inkjet", "ipp://", "ipps://", "dnssd://"]
+MODELES["page-a4"] = {"nom": "Imprimante classique A4 (jet d'encre, laser)", "role": "page",
+                      "langage": "cups", "dpi": 300, "largeur_mm": 210, "hauteur_mm": 297,
+                      "aide": "Toute imprimante de bureau : HP, Canon, Epson, Brother… Les modèles "
+                              "réseau récents (AirPrint, IPP Everywhere) fonctionnent sans pilote.",
+                      "mots": _MOTS_PAGE}
+MODELES["page-letter"] = {"nom": "Imprimante classique US Letter", "role": "page", "langage": "cups",
+                          "dpi": 300, "largeur_mm": 215.9, "hauteur_mm": 279.4,
+                          "aide": "Comme A4, pour le papier US Letter.", "mots": []}
+
+ROLES = ("ticket", "etiquette", "page")
+MODULES = ("photos", "jeux")             # fonctions facultatives, désactivées par défaut
+
 LANGAGES = {"escpos": "ESC/POS", "zpl": "ZPL", "epl2": "EPL2", "tspl": "TSPL", "cups": "Pilote CUPS"}
 
 CODEPAGES = {  # clé -> (encodage Python, n de ESC t n)
@@ -65,11 +83,12 @@ CODEPAGES = {  # clé -> (encodage Python, n de ESC t n)
     "cp1252": ("cp1252", 16), "cp863": ("cp863", 4),
 }
 
-DEFAUT = {"imprimantes": [], "ticket": "", "etiquette": "",
+DEFAUT = {"imprimantes": [], "ticket": "", "etiquette": "", "page": "",
           "meteo_ville": "Paris", "marmiton_sync_heures": 0,
           "bienvenue": False, "cache_vignettes_mo": 1024,
           "verifier_majs": True, "maj_ignoree": "",
-          "onglets": {"images": True, "autres": True}}
+          "modules": {"photos": False, "jeux": False},
+          "programmes": [], "fuseau": os.environ.get("TZ") or "Europe/Paris"}
 
 
 # ════════════════════════════════════════════════════════════ configuration
@@ -89,12 +108,22 @@ def charger() -> dict:
             p["airprint"] = False
     c.pop("airprint", None)
     c.pop("wifi_ssid", None)
+    # Avant les modules : une installation existante garde ses onglets Images
+    # et Autres ; une nouvelle installation démarre sans (activables ensuite).
+    on = c.pop("onglets", None)
+    if "modules" not in c and c:
+        on = on or {}
+        c["modules"] = {"photos": on.get("images", True) is not False,
+                        "jeux": on.get("autres", True) is not False}
+    c["modules"] = {m: bool((c.get("modules") or {}).get(m, False)) for m in MODULES}
     return {**DEFAUT, **c}
 
 
 def enregistrer(c: dict) -> dict:
     DATA.mkdir(parents=True, exist_ok=True)
     c = {**DEFAUT, **c}
+    c.pop("onglets", None)
+    c["modules"] = {m: bool((c.get("modules") or {}).get(m, False)) for m in MODULES}
     # Normalisation des imprimantes
     vus, imps = set(), []
     for p in c.get("imprimantes", []):
@@ -105,7 +134,7 @@ def enregistrer(c: dict) -> dict:
         vus.add(p["id"])
         imps.append(p)
     c["imprimantes"] = imps
-    for role in ("ticket", "etiquette"):
+    for role in ROLES:
         if c.get(role) not in vus:
             c[role] = next((p["id"] for p in imps if p["role"] == role), "")
     tmp = CONFIG.with_suffix(".tmp")
@@ -121,7 +150,7 @@ def normaliser(p: dict) -> dict:
         "id": p.get("id") or _slug(p.get("nom") or m.get("nom", "imprimante")),
         "nom": (p.get("nom") or m.get("nom", "Imprimante")).strip(),
         "modele": p.get("modele", ""),
-        "role": p.get("role") or m.get("role", "ticket"),
+        "role": p.get("role") if p.get("role") in ROLES else m.get("role", "ticket"),
         "langage": p.get("langage") or m.get("langage", "escpos"),
         "uri": (p.get("uri") or "").strip(),
         "dpi": int(p.get("dpi") or m.get("dpi", 203)),
@@ -133,8 +162,10 @@ def normaliser(p: dict) -> dict:
         "densite": int(p.get("densite", 12) or 0),
         "vitesse": int(p.get("vitesse", 2) or 0),
         "pilote": (p.get("pilote") or "").strip(),
-        "airprint": bool(p.get("airprint", True)),
+        "airprint": bool(p.get("airprint", m.get("role") != "page")),
     }
+    if out["role"] == "page":
+        out["langage"] = "cups"         # une imprimante de bureau reçoit du PDF
     out["id"] = _slug(out["id"])
     out["largeur_px"] -= out["largeur_px"] % 8
     return out
@@ -164,6 +195,10 @@ def dimensions(p: dict) -> tuple[int, int]:
 
 
 def resume(p: dict) -> str:
+    if p["role"] == "page":
+        fmt = "A4" if abs(p["largeur_mm"] - 210) < 1 else "Letter" if abs(p["largeur_mm"] - 215.9) < 1 \
+            else f"{p['largeur_mm']:g}×{p['hauteur_mm']:g} mm"
+        return f"Imprimante classique · {fmt} · {'pilote ' + p['pilote'] if p['pilote'] else 'sans pilote (IPP Everywhere)'}"
     if p["role"] == "ticket":
         return f"{LANGAGES[p['langage']]} · rouleau {p['largeur_px']} points"
     return f"{LANGAGES[p['langage']]} · {p['largeur_mm']:g}×{p['hauteur_mm']:g} mm · {p['dpi']} dpi"
@@ -258,10 +293,29 @@ def envoyer(p: dict, data: bytes, titre: str = "Papillote") -> str:
     return m.group(1) if m else "envoyé"
 
 
+def imprimer_pdf(p: dict, pdf: bytes, titre: str = "Papillote", copies: int = 1) -> str:
+    """Document PDF vers une imprimante classique (ou tout pilote CUPS)."""
+    if not p["uri"]:
+        raise ValueError(f"Aucune adresse pour « {p['nom']} » : réglez-la dans ⚙️ Réglages")
+    if p["langage"] != "cups":
+        raise ValueError(f"« {p['nom']} » n'imprime pas de documents A4")
+    args = ["lp", "-d", file_cups(p), "-t", titre, "-n", str(max(1, min(20, copies)))]
+    if p["role"] == "page":
+        args += ["-o", "media=" + ("Letter" if abs(p["largeur_mm"] - 215.9) < 1 else "A4"),
+                 "-o", "fit-to-page"]
+    r = subprocess.run(args, input=pdf, capture_output=True, timeout=120)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.decode(errors="replace").strip() or "Échec de l'envoi à CUPS")
+    m = re.search(r"request id is (\S+)", r.stdout.decode())
+    return m.group(1) if m else "envoyé"
+
+
 def imprimer_image(p: dict, img: Image.Image, titre: str = "Papillote") -> str:
     if p["langage"] == "cups":
         buf = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
-        img.convert("L").save(buf, "PNG", dpi=(p["dpi"], p["dpi"]))
+        # Une imprimante classique garde les couleurs ; les autres reçoivent du gris
+        img = img.convert("RGB") if p["role"] == "page" else img.convert("L")
+        img.save(buf, "PNG", dpi=(p["dpi"], p["dpi"]))
         buf.close()
         try:
             r = subprocess.run(["lp", "-d", file_cups(p), "-t", titre, "-o", "fit-to-page",
@@ -329,6 +383,9 @@ def appliquer_cups() -> list[str]:
                 "-o", f"printer-is-shared={'true' if p['airprint'] else 'false'}"]
         if p["langage"] == "cups":
             args += ["-m", p["pilote"] or "everywhere"]
+            if p["role"] == "page":
+                args += ["-o", "media-default=" + ("na_letter_8.5x11in" if abs(p["largeur_mm"] - 215.9) < 1
+                                                   else "iso_a4_210x297mm")]
         else:
             ppd = PPD_DIR / f"{q}.ppd"
             ppd.write_text(_ppd(p), encoding="latin-1", errors="replace")
@@ -410,6 +467,9 @@ def pilotes(recherche: str) -> list[dict]:
 def page_test(p: dict) -> str:
     """Petite image de test adaptée au format de l'imprimante."""
     from PIL import ImageDraw, ImageFont
+    if p["role"] == "page":
+        import documents
+        return imprimer_pdf(p, documents.page_test(p["nom"], resume(p)), "Page de test")
     w, h = dimensions(p)
     if p["role"] == "ticket":
         h = 260

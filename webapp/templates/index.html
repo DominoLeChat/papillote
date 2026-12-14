@@ -15,19 +15,15 @@
   <header class="haut">
     <img src="/static/favicon.svg" width="38" height="38" alt="">
     <div><h1>Papil<span>lote</span></h1>
-      <div class="sous">Recettes et images sur papier thermique</div></div>
+      <div class="sous">Votre carnet de recettes</div></div>
     <button class="moi" id="moi" hidden onclick="onglet('reglages'); setTimeout(() => $('#monCompte').scrollIntoView({ behavior: 'smooth' }), 150)"></button>
   </header>
   <nav class="onglets">
-    <button data-tab="recettes" class="actif">🍳 Recettes</button>
-    <button data-tab="images">🎨 Images</button>
-    <button data-tab="autres">🧩 Autres</button>
+    <button data-tab="recettes" class="actif">🍳<span> Recettes</span></button>
+    <button data-tab="autres" hidden>🧾<span> Tickets</span></button>
+    <button data-tab="images" hidden>🎨<span> Photos</span></button>
     <button data-tab="reglages" class="engrenage" title="Réglages">⚙️<span> Réglages</span><i class="pastille" id="pastilleMaj" hidden title="Mise à jour disponible"></i></button>
   </nav>
-  <div class="bandeau" id="bandeauConfig" hidden>
-    🖨 Aucune imprimante configurée pour l'instant.
-    <button class="btn petit" onclick="onglet('reglages'); ajouterImprimante()">Ajouter une imprimante</button>
-  </div>
 
   <!-- ═══════════ RECETTES ═══════════ -->
   <section id="recettes" class="panneau actif">

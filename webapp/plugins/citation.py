@@ -7,7 +7,7 @@ from tickets import txt, INIT, CP858, ALIGN_C, BOLD_ON, BOLD_OFF, \
                     DOUBLE, NORMAL, FEED_CUT, COLS
 from plugins._commun import http_json
 
-PLUGIN = {"id": "citation", "name": "Citation", "icon": "💬",
+PLUGIN = {"id": "citation", "categorie": "quotidien", "name": "Citation", "icon": "💬",
           "desc": "Kaamelott (FR), inspiration ou sagesse (EN) — en ligne",
           "params": [{"id": "style", "label": "Style", "type": "select",
                       "options": ["kaamelott", "inspiration", "sagesse"],

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Serveur d'impression thermique v3 : studio de dithering, galerie,
-impression bit-perfect et plugins de tickets. PDF = CUPS/AirPrint uniquement."""
+"""Papillote : gestionnaire de recettes, avec en option l'impression sur
+imprimante classique ou thermique, les photos tramées et les mini-jeux."""
 from __future__ import annotations
 import io, os, re, json, time, uuid, subprocess
 from urllib.parse import quote
@@ -80,6 +80,9 @@ def lire_item(iid) -> dict:
 def version(item: dict, printer: str = "") -> dict:
     """Version pour une imprimante (sinon la première)."""
     vs = item["versions"]
+    p = imprimantes.obtenir(printer) if printer else None
+    if p and p["role"] == "page":                    # imprimante classique : la photo d'origine
+        return {"printer": printer, "fichier": f"{item['id']}_orig{item.get('ext', '.jpg')}"}
     if printer and printer != "auto":
         v = next((v for v in vs if v["printer"] == printer), None)
         if not v and len(vs) == 1 and vs[0]["fichier"].endswith("_dith.png"):
@@ -304,9 +307,10 @@ def api_dither():
         return jsonify(ok=False, error="Formats : JPG, PNG, WebP"), 415
     # Une version par imprimante configurée (ou seulement celles demandées)
     voulues = [x for x in request.form.get("printers", "").split(",") if x]
-    cibles = [i["id"] for i in imprimantes.liste() if not voulues or i["id"] in voulues]
+    cibles = [i["id"] for i in imprimantes.liste()
+              if i["role"] != "page" and (not voulues or i["id"] in voulues)]
     if not cibles:
-        return jsonify(ok=False, error="Aucune imprimante : ajoutez-en une dans ⚙️ Réglages"), 400
+        return jsonify(ok=False, error="Aucune imprimante thermique : ajoutez-en une dans ⚙️ Réglages"), 400
     try:
         p = dither.DitherParams.depuis_form(request.form)
     except ValueError as exc:
@@ -385,6 +389,9 @@ def api_plugins():
     metas = []
     for p in PLUGINS.values():
         m = json.loads(json.dumps(p["meta"]))
+        m.setdefault("categorie", "quotidien")
+        if m["categorie"] == "jeu" and not conf["modules"]["jeux"]:
+            continue                           # mini-jeux : module facultatif
         for pa in m.get("params", []):
             if m["id"] == "meteo" and pa["id"] == "ville":
                 pa["default"] = conf.get("meteo_ville") or pa.get("default", "")
@@ -417,9 +424,9 @@ def api_reglages():
 def api_reglages_enregistrer():
     d = request.get_json(force=True) or {}
     c = imprimantes.charger()
-    for k in ("imprimantes", "ticket", "etiquette", "meteo_ville",
-              "marmiton_sync_heures", "bienvenue", "onglets", "cache_vignettes_mo",
-              "verifier_majs", "maj_ignoree"):
+    for k in ("imprimantes", "ticket", "etiquette", "page", "meteo_ville",
+              "marmiton_sync_heures", "bienvenue", "modules", "cache_vignettes_mo",
+              "verifier_majs", "maj_ignoree", "fuseau"):
         if k in d:
             c[k] = d[k]
     c = imprimantes.enregistrer(c)

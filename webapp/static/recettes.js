@@ -135,7 +135,7 @@ async function chercherWeb() {
         <div class="actions-web" onclick="event.stopPropagation()">
           ${r.id ? `<button class="btn sec" onclick="ouvrirFiche(${r.id})">✔<span class="lib"> Dans le carnet</span></button>`
                  : `<button class="btn sec" onclick="ajouterWeb(${i}, this)" title="Ajouter au carnet">＋<span class="lib"> Carnet</span></button>`}
-          <button class="btn" onclick="imprimerWeb(${i}, this)">🖨</button>
+          ${imprimanteRecette() ? `<button class="btn" onclick="imprimerWeb(${i}, this)">🖨</button>` : ''}
         </div>
       </div>`).join('') || '<div class="vide-liste" style="grid-column:1/-1">Aucun résultat sur les sites de recettes.</div>';
     observerVignettes();
@@ -230,7 +230,7 @@ async function apercuWeb(i) {
       <h3>Préparation</h3><ol class="et">${x.etapes.map(l => `<li>${esc(l)}</li>`).join('')}</ol>
       <p style="display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1.4rem">
         <button class="btn" onclick="ajouterWebPuisOuvrir(${i}, this)">＋ Ajouter au carnet</button>
-        <button class="btn sec" onclick="imprimerWeb(${i}, this)">🖨 Imprimer sans ajouter</button></p>`;
+        ${imprimanteRecette() ? `<button class="btn sec" onclick="imprimerWeb(${i}, this)">🖨 Imprimer sans ajouter</button>` : ''}</p>`;
   } catch (e) { $('#fi_contenu').innerHTML = `<p>❌ ${esc(e.message)}</p><p><a href="${esc(r.url)}" target="_blank">Ouvrir la page</a></p>`; }
 }
 async function ajouterWebPuisOuvrir(i, btn) {
@@ -251,7 +251,8 @@ function infosTexte(r) {
 }
 function optionsParDefaut() {
   return Object.assign({ photo: true, qr: true, commentaire: true, cases: true, etapes_espacees: true },
-                       JSON.parse(localStorage.getItem('options_impr') || '{}'), { portions: 0 });
+                       JSON.parse(localStorage.getItem('options_impr') || '{}'),
+                       { portions: 0, imprimante: localStorage.getItem('imp_recette') || '' });
 }
 
 async function ouvrirFiche(id) {
@@ -296,9 +297,13 @@ async function ouvrirFiche(id) {
       </div>
       <div class="coches">${Object.entries(COCHES).map(([k, l]) =>
         `<label><input type="checkbox" data-opt="${k}" ${R.options[k] ? 'checked' : ''}> ${l}</label>`).join('')}</div>
-      <button class="btn" style="width:100%" id="fi_imprimer">🖨 Imprimer le ticket</button>
-      <div class="ticket"><img id="fi_apercu" alt="Aperçu du ticket"></div>
-      <div class="aide" style="text-align:center">Aperçu fidèle du ticket 80 mm${r.impressions ? ` · déjà imprimée ${r.impressions} fois` : ''}</div>
+      <div class="cibles-impr" id="fi_cibles"></div>
+      <div class="boutons-impr">
+        <button class="btn" id="fi_imprimer" hidden>🖨 Imprimer</button>
+        <button class="btn sec" id="fi_pdf" title="Fiche A4 à imprimer ou partager depuis cet appareil">📄 PDF</button>
+      </div>
+      <div class="ticket" id="fi_cadre"><img id="fi_apercu" alt="Aperçu"></div>
+      <div class="aide" style="text-align:center" id="fi_aide_impr"></div>
     </aside>
   </div>`;
   ouvrir('d_fiche');
@@ -321,17 +326,21 @@ async function ouvrirFiche(id) {
   };
   document.querySelectorAll('[data-opt]').forEach(c => c.onchange = () => {
     R.options[c.dataset.opt] = c.checked;
-    const { portions, ...garder } = R.options;
+    const { portions, imprimante, ...garder } = R.options;
     localStorage.setItem('options_impr', JSON.stringify(garder));
     majApercu();
   });
+  rendreCibles();
   $('#fi_imprimer').onclick = async () => {
     const b = $('#fi_imprimer'); b.disabled = true; b.innerHTML = '<span class="spinner"></span> Impression…';
-    try { await api(`/api/recettes/${r.id}/imprimer`, { method: 'POST', json: { options: R.options } });
-          toast('🧾 Bon appétit ! Le ticket sort de l\'imprimante.'); r.impressions++; }
-    catch (e) { toast(e.message, false); }
-    b.disabled = false; b.textContent = '🖨 Imprimer le ticket';
+    try {
+      const j = await api(`/api/recettes/${r.id}/imprimer`, { method: 'POST', json: { options: R.options } });
+      toast(j.role === 'page' ? '🖨 Bon appétit ! La fiche est envoyée à l\'imprimante.' : '🧾 Bon appétit ! Le ticket sort de l\'imprimante.');
+      r.impressions++;
+    } catch (e) { toast(e.message, false); }
+    b.disabled = false; b.textContent = '🖨 Imprimer';
   };
+  $('#fi_pdf').onclick = () => window.open(`/api/recettes/${r.id}/fiche.pdf?` + new URLSearchParams(optionsUrl()), '_blank');
   portions(0);
 }
 
@@ -367,9 +376,33 @@ function portions(delta) {
   $('#fi_ing').innerHTML = r.ingredients.map(l => `<li>${esc(echelle(l, f))}</li>`).join('');
   majApercu();
 }
+/* Imprimante choisie pour les recettes : tickets ou classique (mémorisée sur l'appareil) */
+function imprimanteRecette() {
+  const imps = imprimantesRecette();
+  const voulue = R.options?.imprimante || localStorage.getItem('imp_recette');
+  return imps.find(p => p.id === voulue) || imps.find(p => p.id === CONFIG?.ticket) || imps[0] || null;
+}
+function rendreCibles() {
+  const imps = imprimantesRecette(), p = imprimanteRecette();
+  R.options.imprimante = p?.id || '';
+  $('#fi_imprimer').hidden = !p;
+  $('#fi_cibles').innerHTML = imps.length > 1 ? imps.map(i => `<button class="puce ${i.id === p.id ? 'actif' : ''}"
+      onclick="choisirImprimanteRecette('${esc(i.id)}')">${ICONE_ROLE[i.role]} ${esc(i.nom)}</button>`).join('') : '';
+  const ticket = p?.role === 'ticket';
+  $('#fi_cadre').className = ticket ? 'ticket' : 'feuille';
+  $('#fi_aide_impr').textContent = ticket ? `Aperçu fidèle du ticket${R.courante.impressions ? ` · déjà imprimée ${R.courante.impressions} fois` : ''}`
+    : p ? `Fiche A4 sur ${p.nom}` : 'Fiche A4 : ouvrez le PDF puis imprimez-le depuis cet appareil';
+  majApercu();
+}
+function choisirImprimanteRecette(id) {
+  R.options.imprimante = id; localStorage.setItem('imp_recette', id); rendreCibles();
+}
+const optionsUrl = () => Object.fromEntries(Object.entries(R.options).map(([k, v]) => [k, typeof v === 'boolean' ? (v ? 1 : 0) : v]));
 const majApercu = debounce(() => {
-  const o = Object.fromEntries(Object.entries(R.options).map(([k, v]) => [k, typeof v === 'boolean' ? (v ? 1 : 0) : v]));
-  $('#fi_apercu').src = `/api/recettes/${R.courante.id}/apercu.png?` + new URLSearchParams(o) + `&t=${Date.now()}`;
+  if (!R.courante || !$('#fi_apercu')) return;
+  const ticket = imprimanteRecette()?.role === 'ticket';
+  $('#fi_apercu').src = `/api/recettes/${R.courante.id}/${ticket ? 'apercu.png' : 'apercu-page.png'}?`
+    + new URLSearchParams(optionsUrl()) + `&t=${Date.now()}`;
 }, 250);
 
 async function changerPhoto(input) {

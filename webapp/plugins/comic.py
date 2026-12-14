@@ -8,7 +8,7 @@ from tickets import txt, INIT, CP858, ALIGN_C, BOLD_ON, BOLD_OFF, DOUBLE, \
                     NORMAL, FEED_CUT, COLS
 from plugins._commun import http_json, http_bytes
 
-PLUGIN = {"id": "comic", "name": "Comic strip", "icon": "😄",
+PLUGIN = {"id": "comic", "categorie": "quotidien", "name": "Comic strip", "icon": "😄",
           "desc": "Une bande xkcd au hasard (EN)", "params": []}
 
 def build(params: dict) -> bytes:

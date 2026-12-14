@@ -1,0 +1,73 @@
+# -*- coding: utf-8 -*-
+"""Blagues et devinettes tout public, hors ligne : (question, réponse)."""
+
+DEVINETTES = [
+    ("Que fait une fraise sur un cheval ?", "Tagada, tagada !"),
+    ("Pourquoi les plongeurs plongent-ils toujours en arrière ?", "Parce que sinon, ils tombent dans le bateau."),
+    ("Qu'est-ce qui est jaune et qui attend ?", "Jonathan."),
+    ("Comment appelle-t-on un crocodile qui surveille une pharmacie ?", "Un Lacoste garde."),
+    ("Que dit un oignon quand il se cogne ?", "Aïe !"),
+    ("Pourquoi les poissons n'aiment-ils pas jouer au tennis ?", "Parce qu'ils ont peur du filet."),
+    ("Que dit une imprimante dans l'eau ?", "J'ai papier !"),
+    ("Pourquoi les vaches ferment-elles les yeux pendant la traite ?", "Pour faire du lait concentré."),
+    ("Que dit un citron qui fait un hold-up ?", "Plus un zeste !"),
+    ("Qu'est-ce qui a des dents mais ne mange jamais ?", "Un peigne."),
+    ("Pourquoi le livre de maths est-il triste ?", "Parce qu'il a trop de problèmes."),
+    ("Quel est le fruit préféré des profs d'histoire ?", "Les dattes."),
+    ("Comment appelle-t-on un boomerang qui ne revient pas ?", "Un bâton."),
+    ("Que dit un escargot quand il croise une limace ?", "Oh, une nudiste !"),
+    ("Pourquoi les canards sont-ils toujours à l'heure ?", "Parce qu'ils sont dans l'étang."),
+    ("Que se passe-t-il quand deux poissons s'énervent ?", "Le thon monte."),
+    ("Quelle est la mamie qui fait peur aux voleurs ?", "Mamie Traillette."),
+    ("Pourquoi Napoléon n'a-t-il jamais déménagé ?", "Parce qu'il avait un Bonaparte."),
+    ("Qu'est-ce qui est vert et qui monte et qui descend ?", "Un petit pois dans un ascenseur."),
+    ("Comment appelle-t-on un chien qui n'a pas de pattes ?", "On ne l'appelle pas, on va le chercher."),
+    ("Que dit le zéro au huit ?", "Tiens, tu as mis une ceinture ?"),
+    ("Pourquoi les éléphants n'ont-ils pas d'ordinateur ?", "Parce qu'ils ont peur de la souris."),
+    ("Quel est l'animal le plus heureux ?", "Le hibou, parce que sa femme est chouette."),
+    ("Comment appelle-t-on une chauve-souris avec une perruque ?", "Une souris."),
+    ("Pourquoi les fantômes sont-ils de si mauvais menteurs ?", "Parce qu'on voit à travers eux."),
+    ("Qu'est-ce qui est petit, carré et jaune ?", "Un petit carré jaune."),
+    ("Comment s'appelle le cousin végétarien de Bruce Lee ?", "Brocco Lee."),
+    ("Qu'est-ce qu'un canif ?", "Un petit fien."),
+    ("Quelle est la femelle du hamster ?", "L'Amsterdam."),
+    ("Quel est l'animal qui a le plus de dents ?", "La petite souris."),
+    ("Pourquoi les girafes ont-elles un long cou ?", "Parce que leurs pieds sentent mauvais."),
+    ("Que se fait un Schtroumpf quand il tombe ?", "Un bleu."),
+    ("Comment appelle-t-on un chat tombé dans un pot de peinture le jour de Noël ?", "Un chat-peint de Noël."),
+    ("Quel est le comble pour un électricien ?", "De ne pas être au courant."),
+    ("Quel est le comble pour un jardinier ?", "De raconter des salades."),
+    ("Quel est le comble pour un boulanger ?", "D'être dans le pétrin."),
+    ("Quel est le comble pour un cordonnier ?", "D'être mal chaussé."),
+    ("Quel est le comble pour un avocat ?", "D'être pressé."),
+    ("Quel est le comble pour un chauve ?", "D'avoir un cheveu sur la langue."),
+    ("Quel est le comble pour une souris ?", "D'avoir un chat dans la gorge."),
+]
+
+MONSIEUR_MADAME = [
+    ("Monsieur et Madame Térieur ont deux fils. Comment s'appellent-ils ?", "Alain et Alex."),
+    ("Monsieur et Madame Assin ont un fils. Comment s'appelle-t-il ?", "Marc."),
+    ("Monsieur et Madame Covert ont un fils. Comment s'appelle-t-il ?", "Harry."),
+    ("Monsieur et Madame Némare ont une fille. Comment s'appelle-t-elle ?", "Jenny."),
+    ("Monsieur et Madame Dalors ont un fils. Comment s'appelle-t-il ?", "Homer."),
+    ("Monsieur et Madame Bon ont un fils. Comment s'appelle-t-il ?", "Jean."),
+    ("Monsieur et Madame Ouzi ont un fils. Comment s'appelle-t-il ?", "Jacques."),
+    ("Monsieur et Madame Versaire ont une fille. Comment s'appelle-t-elle ?", "Annie."),
+    ("Monsieur et Madame Mation ont une fille. Comment s'appelle-t-elle ?", "Annie."),
+    ("Monsieur et Madame Croche ont une fille. Comment s'appelle-t-elle ?", "Sarah."),
+    ("Monsieur et Madame Kiroule ont un fils. Comment s'appelle-t-il ?", "Pierre."),
+    ("Monsieur et Madame Ateur ont un fils. Comment s'appelle-t-il ?", "Gladi."),
+]
+
+CUISINE = [
+    ("Qu'est-ce qu'une baguette dans une poubelle ?", "Du pain perdu."),
+    ("Que dit un pain au chocolat quand il croise une chocolatine ?", "Rien : les chocolatines, ça n'existe pas."),
+    ("Qu'est-ce qui est jaune et qui court très vite ?", "Un citron pressé."),
+    ("Qu'est-ce qu'une carotte au milieu d'une flaque d'eau ?", "Un bonhomme de neige au printemps."),
+    ("Pourquoi la tomate a-t-elle rougi ?", "Parce qu'elle a vu la salade se déshabiller."),
+    ("Que dit une noisette quand elle tombe à l'eau ?", "Je me noix !"),
+    ("Qu'est-ce qu'un yaourt dans la forêt ?", "Un yaourt nature."),
+    ("Comment allume-t-on un barbecue breton ?", "Avec des Breizh."),
+]
+
+CATEGORIES = {"devinettes": DEVINETTES, "monsieur-madame": MONSIEUR_MADAME, "cuisine": CUISINE}

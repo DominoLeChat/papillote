@@ -6,6 +6,7 @@ from flask import (Blueprint, jsonify, request, send_from_directory, redirect,
                    send_file, Response)
 from PIL import Image
 
+import tickets as tickets_mod
 from . import db, importer, recherche_web, marmiton, impression
 
 log = logging.getLogger("recettes")
@@ -214,10 +215,42 @@ def imprimer(rid):
     if not r:
         return _err(ValueError("Introuvable"), 404)
     try:
-        impression.imprimer(r, o)
-        return jsonify(ok=True)
+        p = impression.imprimer(r, o)
+        return jsonify(ok=True, imprimante=p["id"], role=p["role"])
     except Exception as exc:
         return _err(exc, 500)
+
+
+def _pdf_recette(rid):
+    import documents, imprimantes
+    _, o = _recette_et_options()
+    r = db.obtenir(rid)
+    if not r:
+        return None, None
+    return r, documents.recette(r, o, impression.format_page(imprimantes.par_role("page")))
+
+
+@bp.get("/api/recettes/<int:rid>/fiche.pdf")
+def fiche_pdf(rid):
+    """Fiche A4 : imprimable depuis n'importe quel appareil (bouton PDF)."""
+    r, pdf = _pdf_recette(rid)
+    if not r:
+        return _err(ValueError("Introuvable"), 404)
+    nom = re.sub(r"[^\w\- ]+", "", r["titre"])[:60].strip() or "recette"
+    return send_file(io.BytesIO(pdf), mimetype="application/pdf", download_name=f"{nom}.pdf",
+                     as_attachment=_bool(request.args.get("telecharger")))
+
+
+@bp.get("/api/recettes/<int:rid>/apercu-page.png")
+def apercu_page(rid):
+    import documents
+    r, pdf = _pdf_recette(rid)
+    if not r:
+        return _err(ValueError("Introuvable"), 404)
+    png = documents.apercu_png(pdf)
+    if not png:
+        return _err(ValueError("Aperçu indisponible (poppler absent)"), 501)
+    return send_file(io.BytesIO(png), mimetype="image/png")
 
 
 @bp.get("/api/recettes/<int:rid>/apercu.png")
@@ -226,7 +259,12 @@ def apercu(rid):
     r = db.obtenir(rid)
     if not r:
         return _err(ValueError("Introuvable"), 404)
-    impression.format_courant()
+    import imprimantes
+    p = imprimantes.obtenir(o.imprimante) if o.imprimante else None
+    if p and p["role"] == "ticket":
+        tickets_mod.configurer(p)
+    else:
+        impression.format_courant()
     png = impression.apercu_png(impression.mise_en_page(r, o))
     return send_file(io.BytesIO(png), mimetype="image/png")
 

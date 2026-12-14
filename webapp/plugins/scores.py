@@ -5,7 +5,7 @@ from tickets import txt, INIT, CP858, ALIGN_C, BOLD_ON, BOLD_OFF, DOUBLE, \
                     NORMAL, FEED_CUT
 from plugins._commun import tableau
 
-PLUGIN = {"id": "scores", "name": "Feuille de score", "icon": "🎲",
+PLUGIN = {"id": "scores", "categorie": "jeu", "name": "Feuille de score", "icon": "🎲",
           "desc": "Grilles à remplir pour vos jeux de société",
           "params": [
     {"id": "style", "label": "Jeu", "type": "select",

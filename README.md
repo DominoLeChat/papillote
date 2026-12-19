@@ -69,6 +69,13 @@ Tout reste modifiable ensuite dans **⚙️ Réglages**, où l'assistant peut au
 
 L'onglet **Idées** (dans Recettes) propose des plats selon ce que vous avez et ce que vous aimez :
 
+- **La recherche comprend vos envies** : tapez simplement ce qui vous ferait plaisir dans la recherche du carnet,
+  par exemple « un plat réconfortant avec ce que j'ai au frigo, sans champignons », « rapide et léger sans fromage »,
+  « dessert au chocolat », « végétarien épicé » ou « asiatique avec du poulet ». Papillote comprend les ingrédients
+  voulus ou exclus (« sans », « pas de », « je n'aime pas »), les régimes (végétarien, vegan, sans gluten, sans porc…),
+  le temps (« rapide », « en 20 minutes »), le type de plat, l'ambiance (réconfortant, léger, épicé, italien, festif…),
+  le frigo, la saison et vos goûts. Une ligne discrète sous la recherche affiche ce qu'il a compris, et
+  **🌐 Sur le web** cherche avec les mots qui conviennent aux sites de recettes. Tout reste local, sans service d'IA.
 - **Frigo et placard** : tapez ce qu'il reste (« 3 tomates, des œufs, un fond de crème »). Papillote montre les recettes de votre carnet que vous pouvez faire, ce que vous avez déjà et ce qu'il manque. Un clic sur 🛒 ajoute les ingrédients manquants aux courses.
 - **Vos goûts** : Papillote apprend de vos favoris, de vos notes et des recettes cuisinées. Il en tire les ingrédients que vous aimez, sans compter le beurre, l'ail ou l'oignon.
 - **À refaire** : vos favoris et recettes bien notées que vous n'avez pas faites depuis longtemps.
@@ -78,6 +85,11 @@ L'onglet **Idées** (dans Recettes) propose des plats selon ce que vous avez et 
 - **🎲 Surprends-moi** : une recette au hasard, choisie parmi celles qui ont des chances de vous plaire.
 - Dans le **Planning**, **✨ Remplir la semaine** propose un plat pour chaque soir encore libre. Papillote écarte les desserts et les recettes mal notées, privilégie les plats de saison et ceux que vous n'avez pas faits depuis longtemps, et varie les catégories.
 - Dans les **Courses**, **🧊 Ranger les achats au frigo** déplace les articles cochés vers le frigo, pour que les idées en tiennent compte.
+- **📥 Importer** (carte du frigo) range au frigo vos dernières courses en ligne : collez le détail d'une commande
+  Intermarché, Leclerc ou Auchan, ou déposez la facture PDF ou l'e-mail de confirmation. Papillote ne garde que
+  les produits alimentaires reconnus (pas la lessive ni les totaux) et vous laisse décocher avant de ranger.
+  En option, il relève lui-même votre boîte mail toutes les 6 heures (IMAP, avec un **mot de passe d'application**,
+  en lecture seule) et range les produits de chaque nouvelle commande.
 
 | Ordinateur | Téléphone |
 |---|---|
@@ -96,6 +108,13 @@ partent dans la liste de courses. Le menu s'imprime (ticket ou A4) ou se téléc
 Partagée par toute la maison et mise à jour toute seule. Les ingrédients sont analysés et **les quantités s'additionnent**
 (200 g + 300 g de farine = 500 g), puis rangés **par rayon** : fruits et légumes, boucherie, crèmerie, épicerie…
 On coche au magasin, sur son téléphone. La liste s'imprime aussi, sur ticket ou en A4.
+
+**🚗 Drive** : choisissez Intermarché, E.Leclerc Drive (avec l'adresse de votre magasin) ou Auchan. Chaque article
+reçoit un bouton 🛒 qui ouvre la recherche du drive avec un terme nettoyé (« 4 grosses tomates bien mûres » → « tomates »),
+dans votre navigateur où vous êtes déjà connecté : ajoutez au panier, revenez, l'article est coché. 📌 retient votre
+produit habituel pour l'ouvrir directement la fois suivante. Ces enseignes n'ont pas d'API publique (Jow passe par des
+accords commerciaux) : Papillote ne se connecte jamais à votre compte drive. Les adresses de recherche se modifient
+dans les réglages du drive si un site change les siennes.
 
 | Ordinateur | Téléphone |
 |---|---|

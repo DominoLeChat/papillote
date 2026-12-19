@@ -45,10 +45,19 @@ function carteIdee(r) {
       ${r.note ? etoiles(r.note) : ''}<div class="meta"><span>${esc(info)}</span></div></div></div>`;
 }
 
+/* Exemple de recherche en langage courant : lancé dans « Mon carnet » */
+function essayerEnvie(b) {
+  sousRecettes('r_carnet');
+  $('#r_q').value = b.textContent; $('#r_effacer').hidden = false; R.requeteWeb = '';
+  $('#f_tri').value = 'pertinence';
+  chargerRecettes();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
 /* ---------- Frigo ---------- */
 function rendreFrigo(stock, recettes) {
   $('#fr_vider').hidden = !stock.length;
-  $('#fr_puces').innerHTML = stock.map(s => `<span class="puce-frigo">${esc(s.texte)}
+  $('#fr_puces').innerHTML = stock.map(s => `<span class="puce-frigo" ${s.origine ? `title="${esc(s.origine)}"` : ''}>${esc(s.texte)}
     <button onclick="retirerFrigo(${s.id})" title="Retirer">✕</button></span>`).join('');
   $('#fr_resultats').innerHTML = !stock.length
     ? '<p class="aide">Notez ce qu\'il vous reste (ou rangez vos achats depuis la liste de courses) : Papillote cherche dans votre carnet ce que vous pouvez cuisiner avec.</p>'

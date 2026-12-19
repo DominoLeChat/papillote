@@ -36,7 +36,7 @@
     <div id="r_carnet" class="rsous actif">
     <div class="recherche">
       <div class="champ"><span class="loupe">🔎</span>
-        <input id="r_q" type="search" placeholder="Chercher une recette, un ingrédient…" autocomplete="off">
+        <input id="r_q" type="search" placeholder="Une recette, un ingrédient, une envie…" autocomplete="off">
         <button class="effacer" id="r_effacer" hidden title="Effacer la recherche" aria-label="Effacer la recherche">✕</button></div>
       <button class="btn" id="r_web_btn" title="Chercher sur Marmiton, 750g, CuisineAZ…">🌐 Sur le web</button>
       <div class="menu-ajout" id="menuAjout">
@@ -71,6 +71,7 @@
         <option value="oubliee">Tri : pas faites depuis longtemps</option><option value="imprimee">Tri : plus imprimées</option></select>
       <span class="compteur" id="r_compteur"></span>
     </div>
+    <p class="aide compris" id="r_compris" hidden></p>
     <div class="grille-r" id="r_grille"></div>
     <div class="section-web" id="r_web" hidden>
       <h3>🌐 Sur le web <span class="sources-bilan" id="r_web_bilan"></span>
@@ -81,9 +82,13 @@
 
     <!-- Idées : frigo, goûts, saison, web -->
     <div id="r_idees" class="rsous">
+      <p class="aide exemples-envies">✨ La recherche comprend vos envies, essayez :
+        <button class="lien" onclick="essayerEnvie(this)">réconfortant avec ce que j'ai au frigo</button> ·
+        <button class="lien" onclick="essayerEnvie(this)">rapide sans fromage</button></p>
       <div class="carte frigo">
         <div class="titre-section"><h2>🧊 Dans mon frigo et mon placard</h2>
-          <button class="lien" id="fr_vider" onclick="viderFrigo()" hidden>Tout retirer</button></div>
+          <span><button class="lien" onclick="ouvrirAchats()" title="Ranger au frigo vos dernières courses : commande drive, facture ou boîte mail">📥 Importer</button>
+          <button class="lien" id="fr_vider" onclick="viderFrigo()" hidden>Tout retirer</button></span></div>
         <form class="ajout-course" onsubmit="ajouterFrigo(event)">
           <input id="fr_texte" placeholder="Ce qu'il reste : 3 tomates, un fond de crème, des œufs…" autocomplete="off">
           <button class="btn">＋</button>
@@ -127,12 +132,14 @@
         <input id="co_texte" placeholder="Ajouter : 2 baguettes, 500 g de tomates…" autocomplete="off">
         <button class="btn">＋</button>
       </form>
+      <div id="co_drive"></div>
       <div id="co_liste"></div>
       <div class="pied-courses">
         <button class="btn sec petit" onclick="rangerCourses(this)" title="Les articles cochés vont dans le frigo, pour les idées de recettes">🧊 Ranger les achats au frigo</button>
         <button class="btn sec petit" onclick="viderCourses(false)">🧹 Retirer les articles cochés</button>
         <button class="btn sec petit" onclick="viderCourses(true)">🗑 Tout vider</button>
         <span class="espace"></span>
+        <button class="btn sec petit" id="co_drive_btn" onclick="basculerDrive()" title="Remplir votre panier Intermarché, Leclerc ou Auchan Drive">🚗 Drive</button>
         <button class="btn petit" id="co_impr" onclick="imprimerCourses(this)">🖨 Imprimer</button>
         <button class="btn sec petit" onclick="window.open('/api/courses.pdf', '_blank')">📄 PDF</button>
       </div>
@@ -266,6 +273,7 @@
 <script src="/static/reglages.js"></script>
 <script src="/static/organisation.js"></script>
 <script src="/static/idees.js"></script>
+<script src="/static/drive.js"></script>
 <script src="/static/comptes.js"></script>
 <script>
 /* --- Navigation --- */

@@ -153,11 +153,12 @@ async function imprimerMenu(btn) {
 }
 
 /* ---------- Liste de courses ---------- */
-const CO = { articles: [], minuterie: null };
+const CO = { articles: [], minuterie: null, drive: null };
 
 async function chargerCourses() {
   const j = await api('/api/courses');
   CO.articles = j.articles;
+  if (CO.drive) await chargerDrive(false);
   rendreCourses();
   clearInterval(CO.minuterie);           // la liste est partagée : rafraîchie tant qu'elle est affichée
   CO.minuterie = setInterval(() => {
@@ -173,10 +174,12 @@ function rendreCourses() {
     <div class="article ${x.coche ? 'fait' : ''}">
       <label><input type="checkbox" ${x.coche ? 'checked' : ''} onchange="cocherCourse(${x.id}, this.checked)">
         <span class="nom">${esc(x.texte)}</span>${x.quantite ? `<span class="qte">${esc(x.quantite)}</span>` : ''}</label>
-      ${x.recettes.length ? `<small class="pour" title="${esc(x.recettes.join(', '))}">${esc(x.recettes.join(', '))}</small>` : ''}
+      ${x.recettes.length && !CO.drive ? `<small class="pour" title="${esc(x.recettes.join(', '))}">${esc(x.recettes.join(', '))}</small>` : ''}
+      ${CO.drive && !x.coche ? boutonDrive(x) : ''}
       <button class="suppr" onclick="retirerCourse(${x.id})" title="Retirer">✕</button>
     </div>`;
   const rayons = [...new Set(a.map(x => x.rayon))];
+  $('#co_drive').innerHTML = CO.drive ? barreDrive() : '';
   $('#co_liste').innerHTML = (a.length ? rayons.map(r => `<h3 class="rayon">${esc(r)}</h3>` +
       a.filter(x => x.rayon === r).map(ligne).join('')).join('')
     : `<p class="vide-liste">${faits.length ? '🎉 Tout est dans le panier !' : 'La liste est vide. Ajoutez des articles ci-dessus, ou depuis une recette (🛒 Aux courses) ou le planning.'}</p>`)

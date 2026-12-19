@@ -534,3 +534,23 @@ dialog.cuisine .contenu { height: 100%; display: flex; flex-direction: column; p
 .carte-r.idee .photo { height: 120px; }
 @media (max-width: 520px) { .rangee { grid-auto-columns: 44vw; } .liste-frigo { grid-template-columns: 1fr; } }
 .liste-frigo.repliee .ligne-frigo:nth-child(n+7) { display: none; }
+
+/* ── Recherche par envies, drive, dernières courses ── */
+.compris { margin: -.2rem 0 .6rem; }
+.exemples-envies { margin: 0 0 .8rem; }
+.exemples-envies .lien { font-size: inherit; }
+.barre-drive { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
+.barre-drive select { padding: .35rem .5rem; border-radius: 8px; }
+#co_drive:not(:empty) { border-bottom: 1px solid var(--bord); margin-bottom: .4rem; padding-bottom: .2rem; }
+#co_drive .aide { margin: .4rem 0; }
+.drive-lien { white-space: nowrap; text-decoration: none; }
+.drive-lien.retenu { border-color: var(--accent2); }
+#co_drive_btn.actif { background: var(--accent); color: #fff; }
+.ac-choix { display: inline-flex; align-items: center; gap: .35rem; padding-right: .8rem; cursor: pointer; }
+.ac-mail { margin-top: 1rem; border-top: 1px solid var(--bord); padding-top: .6rem; }
+.ac-mail summary { cursor: pointer; font-weight: 600; }
+@media (max-width: 600px) { .article .drive-lien { padding: .3rem .5rem; } .article .drive-lien span { display: none; } }
+label.ac-choix { display: inline-flex; flex-direction: row; margin: 0; font-weight: normal; }
+label.ac-choix input { width: auto; margin: 0; }
+.article .suppr[title^="Retenir"] { opacity: .45; }
+.article .suppr[title^="Retenir"]:hover { opacity: 1; }

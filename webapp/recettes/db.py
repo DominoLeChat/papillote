@@ -82,7 +82,8 @@ CREATE TABLE IF NOT EXISTS frigo (
 """
 
 # Colonnes ajoutées après coup (ALTER TABLE si la base est plus ancienne)
-COLONNES = {"recettes": {"cuisinee": "INTEGER DEFAULT 0", "cuisinee_le": "INTEGER DEFAULT 0"}}
+COLONNES = {"recettes": {"cuisinee": "INTEGER DEFAULT 0", "cuisinee_le": "INTEGER DEFAULT 0"},
+            "frigo": {"origine": "TEXT DEFAULT ''"}}
 
 JSON_COLS = ("ingredients", "etapes", "tags")
 EDITABLES = {"titre", "description", "portions", "rendement", "prep_min",

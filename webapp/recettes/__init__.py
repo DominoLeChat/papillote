@@ -26,16 +26,32 @@ def _bool(v) -> bool:
 @bp.get("/api/recettes")
 def lister():
     a = request.args
-    items = db.chercher(q=a.get("q", ""), favoris=_bool(a.get("favoris")),
-                        note_min=int(a.get("note_min") or 0),
-                        temps_max=int(a.get("temps_max") or 0),
-                        categorie=a.get("categorie", ""), tag=a.get("tag", ""),
-                        source=a.get("source", ""), tri=a.get("tri", "recent"))
+    q = a.get("q", "").strip()
+    filtres = dict(favoris=_bool(a.get("favoris")), note_min=int(a.get("note_min") or 0),
+                   temps_max=int(a.get("temps_max") or 0), categorie=a.get("categorie", ""),
+                   tag=a.get("tag", ""), source=a.get("source", ""))
+    items = db.chercher(q=q, tri=a.get("tri", "recent"), **filtres)
+    extra = {}
+    # Saisie en langage courant (« rapide sans fromage », « avec ce que j'ai au frigo ») ou
+    # mots introuvables tels quels : la recherche par envies prend le relais
+    if q:
+        from . import envies
+        c = envies.comprendre(q)
+        naturelle = envies.est_naturelle(c)
+        e = envies.chercher(c, limite=500) if naturelle or not items else None
+        if e and (naturelle or not e["approche"]):
+            ids = [r["id"] for r in e["recettes"]]
+            gardes = {r["id"]: r for r in db.chercher(limite=100000, **filtres)} if any(filtres.values()) else None
+            items = [db.obtenir(i) for i in ids if gardes is None or i in gardes]
+            pourquoi = {r["id"]: r["pourquoi"] for r in e["recettes"]}
+            for r in items:
+                r["pourquoi"] = pourquoi.get(r["id"], [])
+            extra = {"compris": e["puces"], "requete_web": e["requete_web"], "approche": e["approche"]}
     # La liste n'a besoin que du résumé
     for r in items:
         r["nb_ingredients"] = len(r.pop("ingredients"))
         r.pop("etapes")
-    return jsonify(ok=True, recettes=items)
+    return jsonify(ok=True, recettes=items, **extra)
 
 
 @bp.get("/api/recettes/facettes")
@@ -333,10 +349,11 @@ def marmiton_sync():
 
 
 def init(app):
-    from . import organisation        # noqa: F401  (planning, courses, mode cuisine)
+    from . import organisation, en_ligne   # noqa: F401  (planning, courses, cuisine, drive, envies)
     db.conn()
     app.register_blueprint(bp)
     marmiton.boucle_auto()
+    en_ligne.achats.boucle_auto()
 
 
 # Cache des vignettes web : recalage et rangement au démarrage

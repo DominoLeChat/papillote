@@ -64,6 +64,10 @@ async function chargerRecettes() {
     source: $('#f_source').value, tri: $('#f_tri').value });
   const j = await api('/api/recettes?' + p);
   R.liste = j.recettes;
+  R.requeteWeb = j.requete_web || '';
+  const compris = $('#r_compris');
+  compris.hidden = !j.compris?.length;
+  if (j.compris?.length) compris.textContent = (j.approche ? '✨ Au plus proche de : ' : '✨ ') + j.compris.join(' · ');
   rendreBibliotheque();
 }
 
@@ -117,15 +121,16 @@ async function basculerFavori(id, btn) {
 
 /* ---------- Recherche web ---------- */
 async function chercherWeb() {
-  const q = $('#r_q').value.trim();
-  if (q.length < 2) { $('#r_q').focus(); return toast('Tapez d\'abord ce que vous cherchez', false); }
+  const saisie = $('#r_q').value.trim();
+  if (saisie.length < 2) { $('#r_q').focus(); return toast('Tapez d\'abord ce que vous cherchez', false); }
+  const q = R.requeteWeb || saisie;      // « un truc réconfortant sans viande » -> « gratin végétarien »
   $('#r_web').hidden = false;
   $('#r_web_bilan').innerHTML = '<span class="spinner"></span> recherche…';
   $('#r_web_grille').innerHTML = '';
   $('#r_web').scrollIntoView({ behavior: 'smooth', block: 'start' });
   try {
     const j = await api('/api/recettes/web?q=' + encodeURIComponent(q));
-    $('#r_web_bilan').textContent = j.sources.map(s => `${s.nom} ${s.n}`).join(' · ');
+    $('#r_web_bilan').textContent = (q !== saisie ? `« ${q} » · ` : '') + j.sources.map(s => `${s.nom} ${s.n}`).join(' · ');
     R.web = j.resultats;
     $('#r_web_grille').innerHTML = j.resultats.map(carteWeb).join('') || '<div class="vide-liste" style="grid-column:1/-1">Aucun résultat sur les sites de recettes.</div>';
     observerVignettes();
@@ -547,7 +552,7 @@ async function suivreSynchro() {
 
 /* Retour au carnet complet : recherche, filtres et résultats web effacés */
 function revenirAuCarnet() {
-  $('#r_q').value = ''; $('#r_effacer').hidden = true;
+  $('#r_q').value = ''; $('#r_effacer').hidden = true; R.requeteWeb = '';
   R.favoris = false; $('#f_favoris').classList.remove('actif');
   FILTRES.filter(f => f !== 'tri').forEach(f => {
     const el = $('#f_' + f); el.value = el.options[0].value; el.classList.remove('actif');
@@ -580,7 +585,7 @@ $('#r_effacer').onclick = () => {
   if ($('#f_tri').value === 'pertinence') $('#f_tri').value = 'recent';
   $('#r_web').hidden = true; R.web = []; chargerRecettes();
 };
-$('#r_q').addEventListener('input', () => $('#r_effacer').hidden = !$('#r_q').value);
+$('#r_q').addEventListener('input', () => { $('#r_effacer').hidden = !$('#r_q').value; R.requeteWeb = ''; });
 $('#r_q').oninput = debounce(() => {
   if ($('#r_q').value.trim() && $('#f_tri').value === 'recent') $('#f_tri').value = 'pertinence';
   if (!$('#r_q').value.trim() && $('#f_tri').value === 'pertinence') $('#f_tri').value = 'recent';
